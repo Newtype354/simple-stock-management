@@ -45,7 +45,7 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Code Quality Check (Ruff)
-        run: ruff check . --exit-zero
+        run: ruff check . --fix
 
       - name: Prepare Test Database Schema
         run: |
