@@ -25,6 +25,7 @@ jobs:
   ci-testing:
     name: CI - Quality & Automated Testing
     runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
 
     steps:
       - name: Checkout Repository
