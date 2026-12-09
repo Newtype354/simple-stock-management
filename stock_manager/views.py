@@ -31,6 +31,14 @@ class ItemViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = CustomPagination
 
+    ALLOWED_ORDERING_FIELDS = {
+        "sku",
+        "description",
+        "retail_price",
+        "quantity",
+        "last_updated",
+    }
+
     def get_queryset(self):
         queryset = Item.objects.filter(is_active=True)
         search_query = self.request.query_params.get("search", None)
@@ -39,14 +47,13 @@ class ItemViewSet(viewsets.ModelViewSet):
                 Q(description__icontains=search_query) | Q(sku__icontains=search_query)
             )  # 🔍 Search filter
         ordering = self.request.query_params.get("ordering", None)
-        if ordering:
-            if ordering.lstrip('-') == "sku":
+        reverse = bool(ordering and ordering.startswith("-"))
+        field = ordering[1:] if reverse else ordering
+        if field in self.ALLOWED_ORDERING_FIELDS:
+            if field == "sku":
                 items = list(queryset)
-                reverse = ordering.startswith('-')
                 items = natsorted(items, key=lambda x: x.sku, reverse=reverse)
                 return items
-            reverse = ordering.startswith("-")
-            field = ordering[1:] if reverse else ordering
 
             if field == "quantity":
                 queryset = queryset.order_by(Cast(field, IntegerField()).desc() if reverse else Cast(field, IntegerField()))
@@ -131,6 +138,15 @@ class ShopItemViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = CustomPagination
 
+    ALLOWED_ORDERING_FIELDS = {
+        "sku",
+        "item__sku",
+        "item__description",
+        "item__retail_price",
+        "quantity",
+        "last_updated",
+    }
+
     def get_queryset(self):
         queryset = ShopItem.objects.filter(shop_user=self.request.user).exclude(item=None)
         search_query = self.request.query_params.get("search", None)
@@ -140,14 +156,13 @@ class ShopItemViewSet(viewsets.ReadOnlyModelViewSet):
                 | Q(item__sku__icontains=search_query)
             )  # 🔍 Search filter
         ordering = self.request.query_params.get("ordering", None)
-        if ordering:
-            if ordering.lstrip('-') == "sku":
+        reverse = bool(ordering and ordering.startswith("-"))
+        field = ordering[1:] if reverse else ordering
+        if field in self.ALLOWED_ORDERING_FIELDS:
+            if field == "sku":
                 items = list(queryset)
-                reverse = ordering.startswith('-')
                 items = natsorted(items, key=lambda x: x.item.sku if x.item else '', reverse=reverse)
                 return items
-            reverse = ordering.startswith("-")
-            field = ordering[1:] if reverse else ordering
 
             if field == "quantity":
                 queryset = queryset.order_by(Cast(field, IntegerField()).desc() if reverse else Cast(field, IntegerField()))
@@ -171,6 +186,17 @@ class TransferItemViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
     pagination_class = CustomPagination
 
+    ALLOWED_ORDERING_FIELDS = {
+        "sku",
+        "item__sku",
+        "item__description",
+        "shop_user__username",
+        "quantity",
+        "last_updated",
+        "created_at",
+        "ordered",
+    }
+
     def get_queryset(self):
         user = self.request.user
         if user.groups.filter(name="managers").exists():
@@ -184,14 +210,13 @@ class TransferItemViewSet(viewsets.ReadOnlyModelViewSet):
                 | Q(item__sku__icontains=search_query)
             )  # 🔍 Search filter
         ordering = self.request.query_params.get("ordering", None)
-        if ordering:
-            if ordering.lstrip('-') == "sku":
+        reverse = bool(ordering and ordering.startswith("-"))
+        field = ordering[1:] if reverse else ordering
+        if field in self.ALLOWED_ORDERING_FIELDS:
+            if field == "sku":
                 items = list(queryset)
-                reverse = ordering.startswith('-')
                 items = natsorted(items, key=lambda x: x.item.sku, reverse=reverse)
                 return items
-            reverse = ordering.startswith("-")
-            field = ordering[1:] if reverse else ordering
 
             if field == "quantity":
                 queryset = queryset.order_by(Cast(field, IntegerField()).desc() if reverse else Cast(field, IntegerField()))

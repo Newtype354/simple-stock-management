@@ -354,3 +354,164 @@ class TestErrorMessagesDoNotLeakInternals:
         )
         assert response.status_code == 400
         assert self.SECRET not in response.json()["detail"]
+
+
+class TestSQLInjection:
+    """
+    SQL injection regression tests across authentication, search, ordering,
+    and write/transfer endpoints.
+
+    Verifies that classic tautology (' OR '1'='1), stacked-query (DROP TABLE),
+    UNION SELECT, and ORM field-probing payloads are parameterised or rejected
+    safely without bypassing authentication/authorisation, leaking rows across
+    tenants, crashing with 500 errors, or mutating tables.
+    """
+
+    SQLI_PAYLOADS = [
+        "' OR '1'='1",
+        "' OR 1=1 --",
+        "\" OR \"\"=\"",
+        "admin'--",
+        "'; DROP TABLE stock_manager_item; --",
+        "' UNION SELECT username, password, email, 1 FROM auth_user --",
+    ]
+
+    @pytest.mark.parametrize("payload", SQLI_PAYLOADS)
+    def test_login_blocks_sqli_authentication_bypass(
+        self, client, manager, shop_user, payload
+    ):
+        from django.contrib.auth.models import User
+
+        initial_user_count = User.objects.count()
+        response = client.post(
+            "/accounts/login/",
+            {"username": payload, "password": payload},
+        )
+        assert response.status_code == 200
+        assert "_auth_user_id" not in client.session
+        assert User.objects.count() == initial_user_count
+
+    @pytest.mark.parametrize("payload", SQLI_PAYLOADS)
+    def test_warehouse_search_parameterizes_sqli_payloads(
+        self, shop_client, make_item, payload
+    ):
+        make_item(sku="SAFE-1", description="Normal item", is_active=True)
+        make_item(sku="HIDDEN-1", description="Inactive secret", is_active=False)
+
+        response = shop_client.get("/api/items/", {"search": payload})
+
+        assert response.status_code == 200
+        assert response.json()["results"] == []
+        assert Item.objects.count() == 2
+
+    @pytest.mark.parametrize("payload", SQLI_PAYLOADS)
+    def test_shop_items_search_does_not_leak_other_shop_stock(
+        self, shop_client, shop_user, other_shop_user, make_item, payload
+    ):
+        own_item = make_item(sku="OWN-1", description="Own widget")
+        other_item = make_item(sku="OTHER-1", description="Other shop secret")
+        ShopItem.objects.create(shop_user=shop_user, item=own_item, quantity=3)
+        ShopItem.objects.create(shop_user=other_shop_user, item=other_item, quantity=7)
+
+        response = shop_client.get("/api/shop_items/", {"search": payload})
+
+        assert response.status_code == 200
+        assert response.json()["results"] == []
+        assert ShopItem.objects.count() == 2
+
+    @pytest.mark.parametrize("payload", SQLI_PAYLOADS)
+    def test_transfer_items_search_does_not_leak_other_shop_transfers(
+        self, shop_client, shop_user, other_shop_user, make_item, payload
+    ):
+        own_item = make_item(sku="OWN-T1")
+        other_item = make_item(sku="OTHER-T1")
+        TransferItem.objects.create(shop_user=shop_user, item=own_item, quantity=1)
+        TransferItem.objects.create(
+            shop_user=other_shop_user, item=other_item, quantity=5
+        )
+
+        response = shop_client.get("/api/transfer_items/", {"search": payload})
+
+        assert response.status_code == 200
+        assert response.json()["results"] == []
+        assert TransferItem.objects.count() == 2
+
+    @pytest.mark.parametrize(
+        "ordering_payload",
+        [
+            "sku; DROP TABLE stock_manager_item; --",
+            "quantity) OR (1=1",
+            "-sku' OR '1'='1",
+            "shopitem__shop_user__password",
+            "shop_user__password",
+        ],
+    )
+    def test_ordering_rejects_sqli_and_orm_field_probing(
+        self, shop_client, shop_user, make_item, ordering_payload
+    ):
+        item = make_item(sku="SKU-1", quantity=5)
+        ShopItem.objects.create(shop_user=shop_user, item=item, quantity=2)
+        TransferItem.objects.create(shop_user=shop_user, item=item, quantity=1)
+
+        for endpoint in ("/api/items/", "/api/shop_items/", "/api/transfer_items/"):
+            response = shop_client.get(endpoint, {"ordering": ordering_payload})
+            assert response.status_code == 200
+
+        assert Item.objects.filter(sku="SKU-1").exists()
+
+    def test_item_creation_stores_sqli_payload_inertly(
+        self, manager_client, make_item
+    ):
+        make_item(sku="EXISTING-1", description="Keep me")
+        sqli_sku = "SKU-SQLI'--"
+        sqli_desc = "Widget'); DROP TABLE stock_manager_item; --"
+
+        response = manager_client.post(
+            "/api/items/",
+            {
+                "sku": sqli_sku,
+                "description": sqli_desc,
+                "retail_price": "12.50",
+                "quantity": 4,
+            },
+            format="json",
+        )
+
+        assert response.status_code == 201
+        assert Item.objects.count() == 2
+        created = Item.objects.get(sku=sqli_sku)
+        assert created.description == sqli_desc
+
+    @pytest.mark.parametrize("payload", ["' OR '1'='1", "SKU-1' OR '1'='1", "'; DROP TABLE stock_manager_item; --"])
+    def test_transfer_and_complete_endpoints_resist_sqli(
+        self, shop_client, manager_client, other_shop_user, app_config, make_item, payload
+    ):
+        item = make_item(sku="SKU-1", quantity=10)
+        TransferItem.objects.create(
+            shop_user=other_shop_user, item=item, quantity=2, ordered=True
+        )
+
+        transfer_resp = shop_client.post(
+            "/api/transfer/",
+            {"sku": payload, "transfer_quantity": 1},
+            format="json",
+        )
+        assert transfer_resp.status_code == 404
+
+        complete_resp = manager_client.post(
+            "/api/complete-transfer/",
+            {
+                "sku": payload,
+                "quantity": 1,
+                "shop_user_id": payload,
+                "cancel": "true",
+            },
+            format="json",
+        )
+        assert complete_resp.status_code == 400
+        item.refresh_from_db()
+        assert item.quantity == 10
+        assert TransferItem.objects.filter(
+            shop_user=other_shop_user, item=item
+        ).exists()
+
