@@ -48,6 +48,7 @@ jobs:
       - name: Code Quality Check (Ruff)
         run: ruff check . --fix --exit-zero
 
+        
       - name: Prepare Test Database Schema
         run: |
           python manage.py makemigrations --settings=ssm.settings_test
