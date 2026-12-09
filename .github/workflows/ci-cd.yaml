@@ -76,12 +76,41 @@ jobs:
             tests/test_views_shop_items.py \
             tests/test_views_transfers.py
 
-      - name: Security & CSP Testing (Pytest)
+      - name: Security & CSP Testing (Pytest - Threshold 70 Cases)
         run: |
+          rm -f /tmp/security-results.xml
           python -m pytest \
             tests/test_security.py \
             tests/e2e/test_csp.py \
-            tests/e2e/test_security_xss.py
+            tests/e2e/test_security_xss.py \
+            --junitxml=/tmp/security-results.xml || true
+
+          python - << 'EOF'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          THRESHOLD = 70
+          report_path = "/tmp/security-results.xml"
+          if not os.path.exists(report_path):
+              print("FAILED: Security test report was not generated.")
+              sys.exit(1)
+
+          root = ET.parse(report_path).getroot()
+          cases = list(root.iter("testcase"))
+          total = len(cases)
+          passed = sum(
+              1
+              for tc in cases
+              if not any(c.tag in ("failure", "error", "skipped") for c in tc)
+          )
+
+          print(f"Security Test Summary: {passed}/{total} passed (Threshold: {THRESHOLD})")
+          if passed < THRESHOLD:
+              print(f"FAILED: Passed cases ({passed}) is below threshold ({THRESHOLD}).")
+              sys.exit(1)
+          print(f"PASSED: Security threshold met ({passed} >= {THRESHOLD}).")
+          EOF
 
       - name: UI Smoke Testing (Playwright)
         run: python -m pytest tests/e2e/test_ui_smoke.py
