@@ -45,23 +45,38 @@ jobs:
           python -m pip install ruff pytest pytest-django pytest-playwright
           python -m playwright install --with-deps chromium
 
-      - name: Code Quality Check (Ruff - threshold 20% of baseline)
+      - name: Code Quality Check (Ruff - max 20% files with warnings)
         env:
-          BASELINE: 1000          # jumlah warning Ruff saat threshold dibuat
-          ALLOWED_PERCENT: 20   # toleransi: maksimal 20% dari baseline
+          MAX_AFFECTED_PERCENT: 20
         run: |
-          ruff check . --output-format=json > ruff-report.json || true
+          rm -f /tmp/ruff-files.txt /tmp/ruff-report.json
+          ruff check . --show-files > /tmp/ruff-files.txt
+          ruff check . --output-format=json > /tmp/ruff-report.json || true
           ruff check . --exit-zero
-          python -c "
-          import json, os, sys
-          found = len(json.load(open('ruff-report.json')))
-          limit = int(int(os.environ['BASELINE']) * int(os.environ['ALLOWED_PERCENT']) / 100)
-          print(f'Ruff warnings: {found} | batas maksimal: {limit}')
-          if found > limit:
-              print('GAGAL: jumlah warning Ruff melebihi threshold.')
+          python - << 'EOF'
+          import json
+          import os
+          import sys
+
+          with open("/tmp/ruff-files.txt") as f:
+              total_files = len([line for line in f if line.strip()])
+
+          with open("/tmp/ruff-report.json") as f:
+              issues = json.load(f)
+
+          affected_files = len({item["filename"] for item in issues})
+          max_percent = float(os.environ["MAX_AFFECTED_PERCENT"])
+          affected_percent = (affected_files / total_files * 100) if total_files else 0.0
+
+          print(
+              f"Ruff summary: {len(issues)} warnings di {affected_files}/{total_files} file "
+              f"({affected_percent:.1f}% | batas maksimal: {max_percent:.1f}%)"
+          )
+          if affected_percent > max_percent:
+              print("GAGAL: persentase file dengan warning Ruff melebihi threshold.")
               sys.exit(1)
-          print('LOLOS: masih dalam batas toleransi.')
-          "
+          print("LOLOS: persentase file bermasalah masih dalam batas toleransi.")
+          EOF
 
         
       - name: Prepare Test Database Schema
