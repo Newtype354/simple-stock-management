@@ -4,16 +4,18 @@ __License__ = "GPL v3.0"
 __Version__ = "Version 4.1"
 
 import logging
+from datetime import datetime
+
+import pytz
 from anymail.exceptions import AnymailAPIError
-from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
 from django.contrib.auth.models import User
-from stock_manager.models import Admin
-from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
+from django.core.mail import EmailMultiAlternatives
+from django.core.validators import validate_email
 from django.utils.html import escape
-from datetime import datetime
-import pytz
+
+from stock_manager.models import Admin
 
 # Get an instance of a logger
 logger = logging.getLogger("django")
@@ -171,5 +173,5 @@ class SendEmail:
                         subject="[STOCK MANAGEMENT] A transfer request been placed.",
                     )
         except Exception as e:
-            logger.error(f"An error occurred whilst attempting to send email: {str(e)}")
+            logger.error(f"An error occurred whilst attempting to send email: {e!s}")
         return False

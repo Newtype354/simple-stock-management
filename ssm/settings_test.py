@@ -30,8 +30,8 @@ os.environ.update(
     }
 )
 
-from .settings import *  # noqa: E402,F401,F403
-from .settings import DATABASES, REST_FRAMEWORK  # noqa: E402
+from .settings import *
+from .settings import DATABASES, REST_FRAMEWORK
 
 # Use a file-backed test database rather than SQLite's default in-memory
 # one: the Playwright end-to-end tests run a live server in a separate

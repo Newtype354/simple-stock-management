@@ -1,7 +1,8 @@
 import csv
+
 from django.core.management.base import BaseCommand
-from stock_manager.models import Item, ShopItem
-from django.contrib.auth.models import User
+
+from stock_manager.models import Item
 
 
 class Command(BaseCommand):

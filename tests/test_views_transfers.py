@@ -1,6 +1,6 @@
 import pytest
 
-from stock_manager.models import Item, ShopItem, TransferItem
+from stock_manager.models import ShopItem, TransferItem
 
 pytestmark = pytest.mark.django_db
 
