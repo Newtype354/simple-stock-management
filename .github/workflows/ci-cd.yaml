@@ -45,8 +45,23 @@ jobs:
           python -m pip install ruff pytest pytest-django pytest-playwright
           python -m playwright install --with-deps chromium
 
-      - name: Code Quality Check (Ruff)
-        run: ruff check . --fix --exit-zero
+      - name: Code Quality Check (Ruff - threshold 20% of baseline)
+        env:
+          BASELINE: 69          # jumlah warning Ruff saat threshold dibuat
+          ALLOWED_PERCENT: 20   # toleransi: maksimal 20% dari baseline
+        run: |
+          ruff check . --output-format=json > ruff-report.json || true
+          ruff check . --exit-zero
+          python -c "
+          import json, os, sys
+          found = len(json.load(open('ruff-report.json')))
+          limit = int(int(os.environ['BASELINE']) * int(os.environ['ALLOWED_PERCENT']) / 100)
+          print(f'Ruff warnings: {found} | batas maksimal: {limit}')
+          if found > limit:
+              print('GAGAL: jumlah warning Ruff melebihi threshold.')
+              sys.exit(1)
+          print('LOLOS: masih dalam batas toleransi.')
+          "
 
         
       - name: Prepare Test Database Schema

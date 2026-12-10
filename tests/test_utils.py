@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from stock_manager.models import Item, ShopItem
+from stock_manager.models import ShopItem
 from stock_manager.utils import SpreadsheetTools, sanitize_price
 
 pytestmark = pytest.mark.django_db

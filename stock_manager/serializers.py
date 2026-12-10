@@ -1,7 +1,9 @@
-from rest_framework import serializers
-from .models import Item, ShopItem, TransferItem
-from django.contrib.auth.models import User
 import re
+
+from django.contrib.auth.models import User
+from rest_framework import serializers
+
+from .models import Item, ShopItem, TransferItem
 
 
 class UserSerializer(serializers.ModelSerializer):

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.apps import AppConfig
+
 from .models import Admin
 
 admin.site.site_header = "SSM Administration "

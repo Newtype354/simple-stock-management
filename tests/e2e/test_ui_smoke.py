@@ -166,3 +166,82 @@ class TestMaintenanceMode:
         expect(
             page.locator('#itemTable1 input.xferQntField[data-sku="SKU-1"]')
         ).to_be_disabled()
+
+
+class TestWarehouseCrud:
+    def test_manager_adds_item(self, page, live_server, login, manager, app_config):
+        login("manager")
+
+        page.fill("#sku", "NEW-1")
+        page.fill("#description", "New Widget")
+        page.fill("#retail_price", "19.99")
+        page.fill("#quantity", "15")
+        page.click("#addItem")
+
+        expect(
+            page.locator('#itemTable1 input[data-sku="NEW-1"][data-field="description"]')
+        ).to_have_value("New Widget")
+        expect(page.locator("#sku")).to_have_value("")
+
+        item = Item.objects.get(sku="NEW-1")
+        assert item.description == "New Widget"
+        assert item.quantity == 15
+
+    def test_manager_edits_and_deletes_item(
+        self, page, live_server, login, manager, app_config, make_item
+    ):
+        make_item(sku="DEL-1", description="Old Name", quantity=5)
+        login("manager")
+
+        desc_field = page.locator(
+            '#itemTable1 input[data-sku="DEL-1"][data-field="description"]'
+        )
+        expect(desc_field).to_have_value("Old Name")
+
+        with page.expect_response(
+            lambda r: "/api/items/DEL-1/" in r.url and r.request.method == "PUT"
+        ):
+            desc_field.fill("Updated Name")
+            desc_field.blur()
+
+        expect(desc_field).to_have_value("Updated Name")
+        assert Item.objects.get(sku="DEL-1").description == "Updated Name"
+
+        with page.expect_response(
+            lambda r: "/api/items/DEL-1/" in r.url and r.request.method == "DELETE"
+        ):
+            page.click('#itemTable1 .delete-item-btn[data-sku="DEL-1"]')
+
+        expect(desc_field).to_have_count(0)
+        assert Item.objects.get(sku="DEL-1").is_active is False
+
+
+class TestDataManagementAndAuth:
+    def test_manager_sees_upload_and_download_controls(
+        self, page, live_server, login, manager, app_config
+    ):
+        login("manager")
+
+        expect(page.locator("#uploadStockData")).to_be_visible()
+        expect(page.locator("#uploadStockDataButton")).to_be_visible()
+        expect(page.locator("#downloadStockData")).to_be_visible()
+
+    def test_shop_user_sees_only_download_control(
+        self, page, live_server, login, shop_user, app_config
+    ):
+        login("shop1")
+
+        expect(page.locator("#downloadStockData")).to_be_visible()
+        expect(page.locator("#uploadStockData")).to_be_hidden()
+        expect(page.locator("#uploadStockDataButton")).to_be_hidden()
+
+    def test_user_can_logout_from_navbar(
+        self, page, live_server, login, manager, app_config
+    ):
+        login("manager")
+
+        expect(page.locator("#authLink")).to_have_text("Logout")
+        page.click("#authLink")
+
+        page.wait_for_url(f"{live_server.url}/accounts/login/?next=/")
+        expect(page.locator('input[name="username"]')).to_be_visible()

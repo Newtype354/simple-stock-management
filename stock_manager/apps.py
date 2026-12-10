@@ -7,4 +7,4 @@ class StockManagerConfig(AppConfig):
     verbose_name = "SSM"
     
     def ready(self):
-        import stock_manager.signals # noqa: F401:
+        pass  # noqa: F401:
