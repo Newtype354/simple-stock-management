@@ -508,6 +508,34 @@
             align-items: center;
         }
 
+        /* Shop User Account Creation Grid */
+        #createShopUserInner {
+            display: grid;
+            grid-template-columns: 1.2fr 1.5fr 1.2fr auto;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .shop-user-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .shop-user-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: #F1F5F9;
+            border: 1px solid var(--border-subtle);
+            color: var(--text-primary);
+            border-radius: 9999px;
+            padding: 4px 12px;
+            font-size: 0.8125rem;
+            font-weight: 500;
+        }
+
         /* Data Management Row */
         .data-management-row {
             display: flex;
@@ -572,11 +600,13 @@
                 padding: 18px;
             }
 
-            #addItemSectionInner {
+            #addItemSectionInner,
+            #createShopUserInner {
                 grid-template-columns: 1fr;
             }
 
-            #addItem {
+            #addItem,
+            #createShopUserBtn {
                 width: 100%;
             }
 
@@ -727,6 +757,22 @@
                 <button id="uploadStockDataButton" class="btn btn-info d-none">Upload Stock Data</button>
                 <button id="downloadStockData" class="btn btn-outline-secondary d-none">Download Stock Data</button>
             </div>
+        </section>
+
+        <!-- Shop User Account Management Card (Admin / Managers Only) -->
+        <section id="shopUserManagementSection" class="dashboard-card d-none">
+            <div class="card-header-row">
+                <h2 class="card-title">Create Shop User Account</h2>
+                <span class="version-badge">Group: shop_users</span>
+            </div>
+            <div id="shopUserFeedback" class="alert d-none mb-3" role="alert"></div>
+            <div id="createShopUserInner">
+                <input type="text" id="shopUsername" placeholder="Shop Username" class="form-control" autocomplete="off">
+                <input type="email" id="shopEmail" placeholder="Email (optional)" class="form-control" autocomplete="off">
+                <input type="password" id="shopPassword" placeholder="Password (min. 8 chars)" class="form-control" autocomplete="new-password">
+                <button id="createShopUserBtn" class="btn btn-primary" type="button">Create Shop User</button>
+            </div>
+            <div id="shopUserList" class="shop-user-badges"></div>
         </section>
     </main>
     <script>
@@ -1254,16 +1300,91 @@
                 setEditLockStatus(current_lock_status);
             };
 
+            // Fetch and render existing shop_users accounts for managers/admins.
+            const fetchShopUsers = () => {
+                $.ajax({
+                    url: '/api/shop-users/',
+                    type: 'GET',
+                    success: data => {
+                        const $list = $('#shopUserList');
+                        $list.empty();
+                        const users = (data && data.results) ? data.results : [];
+                        if (users.length === 0) {
+                            $list.append('<span class="text-muted small">No shop_users accounts yet.</span>');
+                            return;
+                        }
+                        users.forEach(u => {
+                            const label = u.email
+                                ? `${escapeHtml(u.username)} (${escapeHtml(u.email)})`
+                                : escapeHtml(u.username);
+                            $list.append(`<span class="shop-user-badge">${label}</span>`);
+                        });
+                    }
+                });
+            };
+
+            const showShopUserFeedback = (message, isSuccess) => {
+                const $fb = $('#shopUserFeedback');
+                $fb.removeClass('d-none alert-success alert-danger')
+                    .addClass(isSuccess ? 'alert-success' : 'alert-danger')
+                    .text(message);
+            };
+
+            const createShopUser = () => {
+                const username = $('#shopUsername').val().trim();
+                const email = $('#shopEmail').val().trim();
+                const password = $('#shopPassword').val();
+
+                if (!username || !password) {
+                    showShopUserFeedback('Username and password are required.', false);
+                    return;
+                }
+
+                $.ajax({
+                    url: '/api/shop-users/',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    headers: { 'X-CSRFToken': getCSRFToken() },
+                    data: JSON.stringify({ username, email, password }),
+                    success: response => {
+                        showShopUserFeedback(
+                            `Shop user "${response.username}" created in group shop_users.`,
+                            true
+                        );
+                        $('#shopUsername, #shopEmail, #shopPassword').val('');
+                        fetchShopUsers();
+                    },
+                    error: xhr => {
+                        let msg = 'Failed to create shop user.';
+                        if (xhr.responseJSON) {
+                            if (xhr.responseJSON.detail) {
+                                msg = xhr.responseJSON.detail;
+                            } else {
+                                msg = Object.entries(xhr.responseJSON)
+                                    .map(([f, errs]) => `${f}: ${Array.isArray(errs) ? errs.join(', ') : errs}`)
+                                    .join(' | ');
+                            }
+                        }
+                        showShopUserFeedback(msg, false);
+                    }
+                });
+            };
+
             // Tailor the dashboard view based on user groups.
             const tailor_dashboard = () => {
-                const groups = window.userGroups;
-                if (groups && groups.includes("managers")) {
+                const groups = window.userGroups || [];
+                if (groups.includes("managers")) {
                     setEditLockStatus(false);
                     $(".shop-stock").hide();
                     $(".warehouse-stock").addClass("col-md-12").removeClass("col-md-6");
-                    $("#addItemSection, #updateModeSwitch").removeClass("d-none");
+                    $("#addItemSection, #updateModeSwitch, #shopUserManagementSection").removeClass("d-none");
                     $("#downloadStockData, #uploadStockData, #uploadStockDataButton").removeClass("d-none");
+                    fetchShopUsers();
                 } else {
+                    if (window.isSuperuser) {
+                        $("#shopUserManagementSection").removeClass("d-none");
+                        fetchShopUsers();
+                    }
                     $(".shop-stock").show();
                     if (groups.includes("shop_users")) {
                         $("th:contains('Shop User')").hide();
@@ -1294,6 +1415,7 @@
                             $("#userStatus").html(`Hello ${escapeHtml(data.username)}<br/><a id="change_pw_link" href="{% url 'password_change' %}">Change my password</a>`);
                             window.loggedInUsername = data.username;
                             window.userGroups = data.groups;
+                            window.isSuperuser = !!data.is_superuser;
                             tailor_dashboard();
                             [1, 2, 3].forEach((tn) => fetchItems(tn));
                             $("#authLink").text("Logout")
@@ -1389,6 +1511,7 @@
                     $('#refreshWarehouse').click(() => fetchItems(1));
                     $('#downloadStockData').click(() => downloadStockData());
                     $('#uploadStockDataButton').click(uploadStockData);
+                    $('#createShopUserBtn').click(createShopUser);
                 });
             });
         })();

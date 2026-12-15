@@ -4,6 +4,7 @@ from stock_manager.models import ShopItem, TransferItem
 from stock_manager.serializers import (
     ItemSerializer,
     ShopItemSerializer,
+    ShopUserCreateSerializer,
     TransferItemSerializer,
 )
 
@@ -95,3 +96,45 @@ class TestTransferItemSerializer:
         assert data["shop_user"]["username"] == "shop1"
         assert data["quantity"] == 4
         assert data["ordered"] is True
+
+
+class TestShopUserCreateSerializer:
+    def test_creates_user_in_shop_users_group(self, db):
+        serializer = ShopUserCreateSerializer(
+            data={
+                "username": "newshop",
+                "email": "newshop@example.com",
+                "password": "StrongShopPass!23",
+            }
+        )
+        assert serializer.is_valid(), serializer.errors
+        user = serializer.save()
+
+        assert user.username == "newshop"
+        assert user.email == "newshop@example.com"
+        assert user.check_password("StrongShopPass!23") is True
+        assert user.is_staff is False
+        assert user.is_superuser is False
+        assert list(user.groups.values_list("name", flat=True)) == ["shop_users"]
+
+        output = ShopUserCreateSerializer(user).data
+        assert "password" not in output
+        assert output["groups"] == ["shop_users"]
+
+    def test_duplicate_username_rejected_case_insensitively(self, shop_user):
+        serializer = ShopUserCreateSerializer(
+            data={
+                "username": "SHOP1",
+                "password": "StrongShopPass!23",
+            }
+        )
+        assert not serializer.is_valid()
+        assert "username" in serializer.errors
+
+    @pytest.mark.parametrize("weak_pw", ["short", "12345678", "password"])
+    def test_weak_passwords_rejected(self, db, weak_pw):
+        serializer = ShopUserCreateSerializer(
+            data={"username": "branch_east", "password": weak_pw}
+        )
+        assert not serializer.is_valid()
+        assert "password" in serializer.errors

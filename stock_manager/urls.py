@@ -14,6 +14,7 @@ from .views import (
     get_user,
     import_data_excel,
     index,
+    manage_shop_users,
     set_edit_lock_status,
     submit_transfer_request,
     transfer_item,
@@ -52,6 +53,7 @@ urlpatterns = [
     path("api/export_data/", export_data_excel, name="export_data_excel"),
     path("api/import_data/", import_data_excel, name="import_data_excel"),
     path("api/app_config/", app_config, name="app_config"),  # Register the endpoint
+    path("api/shop-users/", manage_shop_users, name="manage_shop_users"),
 ]
 
 if settings.DEBUG:
