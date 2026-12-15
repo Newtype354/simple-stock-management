@@ -612,3 +612,5 @@ INFO 2026-12-15 13:55:49,293 basehttp 20968 1996 "GET /api/get_edit_lock_status/
 INFO 2026-12-15 13:55:49,298 basehttp 20968 15160 "GET /api/shop_items/?page=1&page_size=25&search=&ordering=-last_updated HTTP/1.1" 200 127
 INFO 2026-12-15 13:55:49,298 basehttp 20968 17676 - Broken pipe from ('127.0.0.1', 58302)
 INFO 2026-12-15 13:55:49,305 basehttp 20968 1996 "GET /api/transfer_items/?shop_user_username=admin&page=1&page_size=25&search=&ordering=-last_updated HTTP/1.1" 200 127
+INFO 2026-12-15 14:13:00,343 autoreload 20968 4008 C:\Users\Gusti\Documents\praktikumPSO\simple-stock-management\ssm\wsgi.py changed, reloading.
+INFO 2026-12-15 14:13:01,811 autoreload 11744 22028 Watching for file changes with StatReloader
