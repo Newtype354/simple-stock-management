@@ -115,9 +115,7 @@ jobs:
       - name: UI Smoke Testing (Playwright)
         run: python -m pytest tests/e2e/test_ui_smoke.py
 
-  # ==========================================================
   # STAGE 2A: CONTINUOUS DEPLOYMENT - STAGING (Branch: development)
-  # ==========================================================
   cd-staging:
     name: CD - Deploy Staging Environment
     needs: ci-testing
