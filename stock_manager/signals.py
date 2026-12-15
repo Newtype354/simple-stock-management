@@ -1,10 +1,11 @@
 import os
+
 from django.contrib.auth.management import create_permissions
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.db.models.signals import post_migrate, post_save
 from django.dispatch import receiver
-from django.db import connection
 
 from .models import Admin
 

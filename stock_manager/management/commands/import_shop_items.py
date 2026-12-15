@@ -1,7 +1,10 @@
 import csv
-from django.core.management.base import BaseCommand
-from stock_manager.models import Item, ShopItem
+
 from django.contrib.auth.models import User
+from django.core.management.base import BaseCommand
+
+from stock_manager.models import Item, ShopItem
+
 
 class Command(BaseCommand):
     help = "Import items from a CSV file"

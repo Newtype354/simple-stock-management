@@ -1,8 +1,9 @@
-from django.db import models
-from django.contrib.auth.models import User
 import re
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
+from django.db import models
 
 # Override the __str__ method of the User model to return the username
 User.add_to_class("__str__", lambda self: self.username)
@@ -48,7 +49,7 @@ class Admin(models.Model):
         return config.records_per_page if config else 25
 
     def __str__(self):
-        return f"Configuration Options"
+        return "Configuration Options"
 
 
 class Item(models.Model):

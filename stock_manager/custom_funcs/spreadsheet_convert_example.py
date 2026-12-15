@@ -1,10 +1,10 @@
+import logging
+
 import pandas as pd
-import numpy as np
 from openpyxl import Workbook
 from openpyxl.utils.dataframe import dataframe_to_rows
 from openpyxl.workbook.workbook import Workbook as OpenpyxlWorkbook
 
-import logging
 logger = logging.getLogger(__name__)
 
 def _df_from_wb(wb: OpenpyxlWorkbook, sheet_name: str) -> pd.DataFrame:
