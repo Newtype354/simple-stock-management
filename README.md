@@ -1,162 +1,150 @@
-# Simpler Stock Management (Beta)
+# Simpler Stock Management
 
-Simpler Stock Management is a web application designed to help manage warehouse and shop stock efficiently. The application provides features for searching, sorting, updating, and transferring stock items between the warehouse and shops. Data is stored in a local SQLite3 database.
+Simpler Stock Management (SSM) is a Django web application for tracking inventory at a central warehouse and its shop branches. Shop users request stock transfers; warehouse managers review and dispatch them. The application also supports spreadsheet-based stock synchronization, role-based access, and optional email notifications.
 
-Note, this is an early beta release. It is intended for testing only, and is not yet suitable for production deployment.
+This report combines the project documentation with the architecture and CI/CD overview in [Simpler Stock Management.pdf](Simpler%20Stock%20Management.pdf). The PDF also describes low-stock alerts and urgent transfer prioritization as a proposed feature; those features are not present in the current application code.
 
-This is an entire rewrite of the earlier (pre-V5) 'Simple Stock Management' app, from scratch. Little-used functionality has been removed and the code is now simpler and [more maintainable](#what-changed). The earlier legacy version is now unmaintained, however the code may still be accessed in the [legacy_v4 branch](https://github.com/consciousuniverse/simple-stock-management/tree/legacy_v4).
+## Application at a glance
 
-~~[Live demo available below](#live-demo).~~
-
-## Security
-
-A focused AI security review (carried out over two passes) was undertaken for the v5.3.0-beta release. The issues it identified — including a stored cross-site scripting (XSS) flaw, a broken access-control check on item creation, an insecure direct object reference on transfer cancellation, and spreadsheet formula injection on export — have been fixed, and defence-in-depth measures added (a Content-Security-Policy, HTTPS/secure-cookie hardening, read-only stock endpoints, output escaping in the dashboard and notification emails, and non-revealing API error messages). See the [release notes](RELEASE_NOTES.md) for the full list.
-
-This is **not** a substitute for a professional third-party audit, and the app has not undergone one. Undiscovered vulnerabilities may still exist. Please continue to deploy conservatively:
-
-- Deploy on a server that has **no access** to your primary systems, or indeed any system where compromise could reveal personally identifiable information or other sensitive data — for example, a standalone VPS machine.
-- Remember to remotely back up the sqlite database.
-- Keep the Python dependencies updated to the latest versions, to ensure patching of any discovered vulnerabilities (this may be achieved through your python package manager, such as pip or pipenv).
-- Run behind a TLS-terminating reverse proxy (see the installation steps below); with `DEBUG=False` the app enables secure cookies, HSTS and HTTPS redirection, and expects the proxy to set the `X-Forwarded-Proto` header.
-
-## Features & Usage
-
-### User Authentication
-
-- **Login/Logout**: Users can log in and log out of the application.
-- **User Status**: Displays the logged-in user's status.
-- **Brute Force Protection**: Manager & shop user logins protected from brute-force login attempts.
-
-### Stock Management
-
-- **Warehouse Stock**: View and manage items in the warehouse.
-- **Shop Stock**: View items available in the shop.
-- **Transfers Pending**: View and manage pending stock transfers.
-- **Download Stock Data**: Both warehouse and shop stock data may be downloaded as an excel spreadsheet.
-- **Upload Stock Data**: Both warehouse and shop stock data may be uploaded as an excel spreadsheet and ingested into the database. The spreadsheet is considered the 'source of truth'! Important note: the unique identifer for each record is the SKU.
-  - If records exist in the spreadsheet but not in the database, they are added to the database.
-  - If records on the spreadsheet differ, the database is updated.
-  - If records already in the database are not present on the spreadsheet, they are deleted from the database (this is optional and may be configured though a checkbox on the system admin page).
-  - Excel spreadsheets may be uploaded either in the system default schema (i.e., what you get when you download the warehouse and shop inventories), or in a custom schema. If uploading a custom schema, a conversion function file may be added to translate your spreadsheet columns into the system schema (an example custom function is included).
-- **Customise Pagination**: Change displayed rows per table through the system admin page.
-
-### Search and Sort
-
-- **Search**: Search for items in the warehouse and shop by SKU, description, or other attributes.
-- **Sort**: Sort items by SKU, description, retail price, or quantity. SKU field uses a natural sort algorithm.
-
-### Warehouse Maintenance
-
-- **Toggle Warehouse Maintenance Mode**: Managers can toggle 'maintenance mode', during which transfers by shop users are paused.
-- **Add, Update & Delete Stock**: Managers can add new stock items, update stock item descriptions, retail prices, and quantities, and delete items. All updates occur immediately the field is edited - no need to click any additional buttons.
-
-### Transfer Items
-
-- **Transfer Items**: Shop users can request to transfer items from the warehouse to the shop by simply entering how many units they require into the input field. The item is thereby instantly added to the 'Transfers Pending' panel. Quantities may be amended, or the transfer cancelled prior to sending the request. Clicking the 'Send Transfer Request' button submits the request, after which it can no longer be amended. The requested items remain on the shop user's 'Transfers Pending' panel in a disabled state, with a grey background, and appear on the warehouse manager's 'Transfers Pending' notification panel.
-- **Email Notifications**: Email notifications may be activated, which sends an email to all warehouse managers in the 'receive_mail' group once a shop user clicks the 'Send Transfer Request' button. This email contains a list of all requested items, and includes the SKU, description, unit price and requested quantity.
-- **Complete Transfers**: Managers can modify, dispatch, and cancel pending transfers from the warehouse to the shops. Warehouse inventory is only reduced - and shop inventory increased - after managers have clicked the 'Dispatch' button. Dispatched (or Cancelled) items are then removed from the shop user's 'Transfers Pending' panel.
-
-## Developer Contact & Support
-
-If you'd like to discuss options to have this application installed and/or maintained on your behalf, or just have comments or suggestions, feel free to get in touch <github@danbright.uk>.
-
-## Live demo
-
-The live demo is currently unavailable.
-
-If anyone genuinely wants to see this in action and cannot get it running for some reason, ping me and I'll deploy an instance.
+- **Warehouse managers** maintain inventory, process pending branch requests, dispatch or cancel transfers, and configure application options.
+- **Shop users** view their branch stock and request items from the warehouse.
+- **Inventory data** uses SKU as the item identifier. Spreadsheet upload can add or update items and, when enabled, delete database records absent from the uploaded source-of-truth spreadsheet.
+- **Transfers** remain pending until a manager dispatches or cancels them. Stock counts change on dispatch.
+- **Optional email notifications** notify users in the configured recipient group when a transfer request is submitted.
+- **Search, sorting, and pagination** help users work with inventory lists. Stock can be exported to Excel.
 
 ## Screenshots
 
-### Warehouse manager's view
+### Warehouse manager
 
-![alt text](<github_assets/Screenshot 2025-04-08 at 11.10.44 AM.png>)
+![Warehouse manager dashboard](report/docs/warehouse-dashboard.png)
 
-### Shop view
+#### Updated warehouse manager interface
 
-![alt text](<github_assets/Screenshot 2025-04-08 at 11.11.22 AM.png>)
+The refreshed warehouse interface organizes stock management into clear cards for warehouse inventory, adding items, pending transfers, spreadsheet data management, and shop user accounts. Search fields and pagination make the inventory and transfer lists easier to navigate, while the responsive layout keeps common manager actions together on one screen.
 
-## What changed?
+![Updated warehouse manager interface](report/docs/image.png)
 
-The backend is still Django Rest Framework, while the frontend is now plain old jQuery, rather than relying on ReactJS with all its dependencies. The frontend is now integrated into the Django app, as opposed to the previous standalone frontend UI.
+### Shop user
 
-## Suggested installation steps on a Linux system
+![Shop user dashboard](report/docs/shop-dashboard.png)
 
-- Create a local user with minimal privileges to run the app (e.g., 'django'); make the app's root directory; and `cd` into that directory.
-- Clone the repo.
-- Install the python dependencies. This project uses pipenv to install them in a virtual environment.
-- Copy .env_default to .env.
-- Configure the .env file you just copied. Be sure to set debug to False if publicly accessible, and configure your allowed hosts correctly.
-- Create the log file at the location you specified in the .env file (ensure this is writeable by the 'django' user)
-- Generate a Django secret key with this one-liner: `python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'`.
-- Set up your forwarding (reverse proxy) web server, and configure 'systemd' to run gunicorn. As an example: by creating this file `/etc/systemd/ssm-gunicorn.service` with this content:
+## Architecture and technology
 
-    ![Example systemd file](github_assets/image.png)
-    - Terminate TLS at the reverse proxy and ensure it sets/forwards the `X-Forwarded-Proto: https` header. With `DEBUG=False` the app enables secure cookies and HTTPS redirection and relies on this header (via `SECURE_PROXY_SSL_HEADER`) to recognise secure requests; without it you may see redirect loops or cookies that fail to set.
-    - The app sends a Content-Security-Policy that allow-lists the jQuery and Bootstrap CDN hosts referenced by the templates. If you change those CDN URLs, update `CONTENT_SECURITY_POLICY` in `ssm/settings.py` to match.
-- Do the database migrations, i.e., from the project root run: `python manage.py makemigrations`, `python manage.py makemigrations stock_manager`,  then `python manage.py migrate`.
-- Start the 'systemd' service, and enable at boot: `systemctl start ssm-gunicorn` and `systemctl enable ssm-gunicorn`.
-- Create the superuser, i.e., from the project root run: `python manage.py createsuperuser`.
-- Login to the admin section with your superuser (e.g., <https://your-site.domain/admin>) and create your superadmin user, warehouse manager user, and shop users.
-- Assign the 'staff status' permission to the warehouse manager user.
-- Still in the admin section, create the 'managers', 'shop_users' and 'receive_mail' user groups.
-- It's recommended to assign all 'SSM | App Configuration' permissions to the 'managers' group.
-- Assign the warehouse manager user to the 'managers' group, the shop users to the 'shop_users' group, and those managers who you wish to receive notification emails to the 'receive_mail' group.
-- Still in the admin section, head to SSM > App Configuration > Configuration Options to switch on/off uploads, upload deletions and notification emails.
-- If you wish to use the notification email feature, you'd need an account with a mail provider. The installation described here uses Sparkpost, but this may be changed in the settings provided the correct version of Anymail is installed (via Pip or Pipenv).
+The application follows the version 5 rewrite described in the PDF: the user interface is served by Django templates and uses jQuery for browser interactions, rather than running as a separate React application.
 
-Remember not to host the app on a server containing any personal or other sensitive information. Although a security review has been carried out (see the [Security](#security) section), the app has not undergone a professional third-party audit and should not be treated as guaranteed secure.
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Backend | Python, Django | Web application, authentication, ORM, admin, and business logic |
+| API | Django REST Framework | Authenticated item, shop stock, and transfer endpoints |
+| Frontend | Django templates, HTML5, CSS, jQuery | Server-rendered screens and interactive stock workflows |
+| UI library | Bootstrap 5.3.8 | Responsive layout and form components, loaded from jsDelivr |
+| Database | SQLite by default; PostgreSQL supported | Persistent stock, users, and transfer records |
+| Spreadsheet handling | pandas, openpyxl, natsort | Excel import/export and natural SKU ordering |
+| Web serving | Gunicorn and gevent | Production WSGI application serving |
+| Security and mail | django-axes, django-anymail | Login throttling and optional email integration |
+| CI/CD | GitHub Actions, Azure App Service (workflow configured) | Automated checks and branch-based staging/production deployment |
+
+The repository workflow is [.github/workflows/ci-cd.yaml](.github/workflows/ci-cd.yaml). It defines quality checks and automated tests, then deploys pushes to `development` to staging and pushes to `main` to production, using repository secrets for Azure and database credentials. The workflow file is existing project configuration and is not changed by this report.
+
+## Project plan
+
+The schedule below summarizes the team plan in the [project planning spreadsheet](https://docs.google.com/spreadsheets/d/12hZyeHdzxBY5cWkwJY7tsdQRc0wZ48prou8kec2k-Es/edit?gid=0#gid=0). Names, dates, and statuses follow the sheet; “In progress” is retained as recorded there.
+
+| Week | Planned work | Owner(s) | Status in sheet |
+| --- | --- | --- | --- |
+| 1 (18–19 Nov 2026) | Select the project; document the technology stack and dependency management; draft the initial pipeline plan | All members; Bagus Subekti; Daniel Sandi; Hafiyuddin | Completed |
+| 2 (23–24 Nov 2026) | Review progress and discuss the stack/pipeline; start deployment-dependency and code-testing pipelines; try deploying to Azure | All members; Bagus Subekti; Daniel Sandi; Hafiyuddin | Completed |
+| 3 (30 Nov–10 Dec 2026) | Review and refine the pipeline; prepare project-management documentation; continue CI testing and Azure deployment; improve the main UI and login; automate group setup, database migrations, and static-file collection; add end-to-end and SQL-injection testing | Bagus Subekti; Daniel Sandi; Hafiyuddin | Completed, with CI code testing and Azure deployment evaluation listed as in progress |
+
+The spreadsheet lists end-to-end testing twice as separate tasks (task numbers 15 and 17). This summary groups them under the same work item while retaining the sheet’s overall status.
+
+## Main workflows
+
+### Stock administration
+
+Managers can add and edit warehouse stock, including SKU, description, retail price, and quantity. The app supports spreadsheet import/export, configurable upload and deletion behavior, configurable page size, and warehouse maintenance mode.
+
+### Branch requests and dispatch
+
+Shop users enter requested quantities and submit a transfer request. Managers can update, dispatch, or cancel pending requests. Dispatch is the point at which warehouse stock decreases and branch stock increases. Email notifications can be enabled for the configured manager group.
+
+### Authentication and access
+
+Django authentication and groups distinguish managers from shop users. The Django admin is available at `/admin/`. Login attempts are protected by django-axes. API endpoints require authentication by default and use session authentication, throttling, and custom pagination.
+
+## Run locally
+
+The checked-in `requirements.txt` is the runtime dependency list. Use Python 3.12 or newer (the repository Pipfile specifies Python 3.13; CI uses Python 3.12). Commands below are run from the repository root.
+
+1. Create and activate a virtual environment, then install dependencies:
+
+   ```bash
+   python -m venv .venv
+   # Windows PowerShell
+   .\.venv\Scripts\Activate.ps1
+   # macOS/Linux: source .venv/bin/activate
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   ```
+
+2. Create a local environment file from the template:
+
+   ```bash
+   # Windows PowerShell
+   Copy-Item .env_default .env
+   # macOS/Linux: cp .env_default .env
+   ```
+
+   For local development, set `DJANGO_DEBUG=True`, `DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost`, and replace `DJANGO_SECRET_KEY` with a generated secret. Set `LOG_FILE` to a writable file path; create its parent directory first. The supplied `.env_default` is configured for a non-debug deployment, so adjust these values before local HTTP use. Keep `.env` private.
+
+3. Prepare the database and start the development server:
+
+   ```bash
+   python manage.py migrate
+   python manage.py createsuperuser
+   python manage.py runserver
+   ```
+
+4. Open <http://127.0.0.1:8000/> to use the app or <http://127.0.0.1:8000/admin/> to configure users and groups. Create the `managers`, `shop_users`, and (if using email notifications) `receive_mail` groups; assign users to the appropriate groups. In the admin, configure SSM App Configuration options such as uploads, upload deletions, email notifications, and rows per page.
+
+The app uses SQLite by default and creates `db.sqlite3` in the repository root. To use PostgreSQL, configure `DB_ENGINE=django.db.backends.postgresql` and the `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` environment variables. Keep production credentials and secrets out of source control.
+
+## Production deployment
+
+The repository’s GitHub Actions workflow deploys to Azure App Service and migrates its PostgreSQL staging or production database on the corresponding branch push. Configure the workflow’s Azure and database GitHub secrets and the App Service environment variables before using those jobs. For another Linux host, run Gunicorn behind a TLS-terminating reverse proxy and configure the forwarded HTTPS header; with `DJANGO_DEBUG=False`, the application enables HTTPS redirects, secure cookies, and HSTS. Create the configured log file with write access for the application user and run migrations before serving traffic.
+
+The original example service image is kept with the other README imagery:
+
+![Example Gunicorn systemd service configuration](report/docs/gunicorn-systemd-example.png)
 
 ## Testing
 
-The project ships with an automated test suite covering the models, REST API,
-permissions, transfer workflow, spreadsheet import/export, email, and security
-behaviour (pytest), plus Playwright browser-based end-to-end tests of the
-frontend.
-
-### First-time setup
-
-The test tooling is a development-only dependency and is not required to run the
-app in production (`pipenv install --deploy`). To install it in a development
-checkout:
+Install development tools and Chromium for the browser tests:
 
 ```bash
-pipenv install --dev                     # pytest, pytest-django, pytest-playwright
-pipenv run playwright install chromium   # one-time browser download for the e2e tests
+python -m pip install pytest pytest-django pytest-playwright
+python -m playwright install chromium
 ```
 
-### Running the tests
-
-Run all commands from the project root:
+Run the test suite from the repository root:
 
 ```bash
-pipenv run pytest                        # full suite (includes the browser e2e tests)
-pipenv run pytest -m "not e2e"           # backend only — faster, no browser needed
-pipenv run pytest -q                     # quieter output
-pipenv run pytest tests/test_security.py # a single test file
-pipenv run pytest -k transfer            # only tests whose name matches "transfer"
+python -m pytest                  # full suite, including browser end-to-end tests
+python -m pytest -m "not e2e"     # backend tests only
+python -m pytest tests/test_security.py
 ```
 
-Notes:
+The test configuration uses a dedicated settings module and an isolated test database.
 
-- The suite uses a dedicated `ssm.settings_test` module (configured in
-  `pytest.ini`), so it ignores your local `.env` and does not touch your real
-  `db.sqlite3` — the test database is created and destroyed automatically.
-- The end-to-end tests (marked `e2e`) drive a real headless Chromium browser
-  and therefore need the `playwright install chromium` step above. If you are
-  offline or want to skip them, use `-m "not e2e"` to run the backend tests
-  only.
+## Security and deployment notes
 
-## License
+The project includes security controls such as CSRF protection, a Content Security Policy, secure production cookie settings, login throttling, and authorization checks. The release notes describe a focused AI security review and fixes for identified issues; this is not a professional third-party audit. Deploy conservatively, keep dependencies updated, and maintain remote backups of production data.
 
-Simpler Stock Management is licensed under the GPLv3. See the [LICENSE](LICENSE) file for more details.
+## Project documentation
 
-## Current Version
+- [Architecture and technology stack report (PDF)](Simpler%20Stock%20Management.pdf)
+- [Release notes](RELEASE_NOTES.md)
+- [License](LICENSE) — GPL-3.0
 
-v5.3.0-beta
-
-See the [release notes](RELEASE_NOTES.md) for what changed.
-
-## Author
-
-Dan Bright - [GitHub](https://github.com/consciousuniverse), <github@danbright.uk>
+Current application version: **v5.3.0-beta**.
