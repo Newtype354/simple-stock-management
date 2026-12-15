@@ -19,13 +19,36 @@ def create_default_groups_and_config(sender, **kwargs):
         return
     create_permissions(sender, verbosity=0)
     managers_group, _ = Group.objects.get_or_create(name="managers")
-    Group.objects.get_or_create(name="shop_users")
+    shop_group, _ = Group.objects.get_or_create(name="shop_users")
     Group.objects.get_or_create(name="receive_mail")
     admin_ct = ContentType.objects.get_for_model(Admin)
     perms = Permission.objects.filter(content_type=admin_ct)
     managers_group.permissions.add(*perms)
     if Admin._meta.db_table in connection.introspection.table_names():
         Admin.objects.get_or_create(id=1)
+
+    su_user = os.getenv("DJANGO_SUPERUSER_USERNAME")
+    su_email = os.getenv("DJANGO_SUPERUSER_EMAIL", "admin@example.com")
+    su_pass = os.getenv("DJANGO_SUPERUSER_PASSWORD")
+    if su_user and su_pass and not User.objects.filter(username=su_user).exists():
+        su = User.objects.create_superuser(
+            username=su_user,
+            email=su_email,
+            password=su_pass,
+        )
+        su.groups.add(managers_group)
+
+    shop_user = os.getenv("DEFAULT_SHOP_USERNAME")
+    shop_email = os.getenv("DEFAULT_SHOP_EMAIL", "")
+    shop_pass = os.getenv("DEFAULT_SHOP_PASSWORD")
+    if shop_user and shop_pass and not User.objects.filter(username=shop_user).exists():
+        u_shop = User.objects.create_user(
+            username=shop_user,
+            email=shop_email,
+            password=shop_pass,
+        )
+        u_shop.groups.add(shop_group)
+
     for superuser in User.objects.filter(is_superuser=True):
         if not superuser.groups.exists():
             superuser.groups.add(managers_group)
