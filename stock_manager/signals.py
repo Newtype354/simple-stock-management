@@ -1,9 +1,10 @@
 import os
 
+from axes.models import AccessAttempt
 from django.contrib.auth.management import create_permissions
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.contenttypes.models import ContentType
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.db.models.signals import post_migrate, post_save
 from django.dispatch import receiver
 
@@ -18,10 +19,8 @@ def _reset_axes_for_usernames(usernames):
     if not usernames:
         return
     try:
-        from axes.models import AccessAttempt
-
         AccessAttempt.objects.filter(username__in=usernames).delete()
-    except Exception:
+    except DatabaseError:
         return
 
 
