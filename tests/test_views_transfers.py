@@ -1,6 +1,6 @@
 import pytest
 
-from stock_manager.models import ShopItem, TransferItem
+from stock_manager.models import Item, ShopItem, TransferItem
 
 pytestmark = pytest.mark.django_db
 
@@ -154,6 +154,74 @@ class TestTransferItemEndpoint:
         )
         assert response.status_code == 400
         assert "already been ordered" in response.json()["detail"]
+
+    def test_expired_item_transfer_rejected(self, shop_client, app_config, make_item):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        make_item(
+            sku="EXP-1",
+            quantity=10,
+            storage_type=Item.StorageType.CHILLED,
+            expiry_date=timezone.localdate() - timedelta(days=1),
+        )
+        response = shop_client.post(
+            "/api/transfer/",
+            {"sku": "EXP-1", "transfer_quantity": "2"},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "expired" in response.json()["detail"].lower()
+
+    def test_cold_item_below_min_shelf_life_rejected(
+        self, shop_client, app_config, make_item
+    ):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        app_config.enable_cold_inventory = True
+        app_config.min_shelf_life_days = 5
+        app_config.save()
+
+        make_item(
+            sku="NEAR-EXP",
+            quantity=10,
+            storage_type=Item.StorageType.CHILLED,
+            expiry_date=timezone.localdate() + timedelta(days=2),
+        )
+        response = shop_client.post(
+            "/api/transfer/",
+            {"sku": "NEAR-EXP", "transfer_quantity": "2"},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "shelf life" in response.json()["detail"].lower()
+
+    def test_cold_item_with_sufficient_shelf_life_allowed(
+        self, shop_client, app_config, make_item
+    ):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        app_config.enable_cold_inventory = True
+        app_config.min_shelf_life_days = 3
+        app_config.save()
+
+        make_item(
+            sku="FRESH-1",
+            quantity=10,
+            storage_type=Item.StorageType.FROZEN,
+            expiry_date=timezone.localdate() + timedelta(days=10),
+        )
+        response = shop_client.post(
+            "/api/transfer/",
+            {"sku": "FRESH-1", "transfer_quantity": "2"},
+            format="json",
+        )
+        assert response.status_code == 200
 
 
 class TestSubmitTransferRequest:

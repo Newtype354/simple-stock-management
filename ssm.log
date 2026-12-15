@@ -327,3 +327,21 @@ INFO 2026-12-10 06:31:52,920 autoreload 28748 32652 Watching for file changes wi
 INFO 2026-12-10 06:32:54,459 autoreload 28748 32652 C:\Users\Gusti\Documents\praktikumPSO\simple-stock-management\stock_manager\admin.py changed, reloading.
 INFO 2026-12-10 06:32:55,631 autoreload 3844 25280 Watching for file changes with StatReloader
 INFO 2026-12-10 06:57:51,728 basehttp 3844 18252 "GET /accounts/login/?next=/ HTTP/1.1" 200 980
+INFO 2026-12-15 13:05:42,868 autoreload 21896 21740 Watching for file changes with StatReloader
+INFO 2026-12-15 13:05:46,616 basehttp 21896 14668 "GET / HTTP/1.1" 302 0
+INFO 2026-12-15 13:05:46,633 basehttp 21896 14668 "GET /accounts/login/?next=/ HTTP/1.1" 200 980
+INFO 2026-12-15 13:05:53,872 basehttp 21896 14668 "POST /accounts/login/?next=/ HTTP/1.1" 200 980
+INFO 2026-12-15 13:06:53,236 basehttp 21896 14668 "POST /accounts/login/?next=/ HTTP/1.1" 200 980
+INFO 2026-12-15 13:07:59,278 basehttp 21896 14668 "POST /accounts/login/?next=/ HTTP/1.1" 302 0
+INFO 2026-12-15 13:07:59,293 basehttp 21896 14668 "GET / HTTP/1.1" 200 62061
+INFO 2026-12-15 13:07:59,311 basehttp 21896 14668 "GET /static/img/logo.webp HTTP/1.1" 304 0
+INFO 2026-12-15 13:07:59,429 basehttp 21896 14668 "GET /api/app_config/ HTTP/1.1" 200 108
+INFO 2026-12-15 13:07:59,452 basehttp 21896 14668 "GET /api/auth/user/ HTTP/1.1" 200 65
+INFO 2026-12-15 13:07:59,472 basehttp 21896 14668 "GET /api/get_edit_lock_status/ HTTP/1.1" 200 19
+INFO 2026-12-15 13:07:59,486 basehttp 21896 14668 "GET /api/get_edit_lock_status/ HTTP/1.1" 200 19
+INFO 2026-12-15 13:07:59,504 basehttp 21896 1844 "GET /api/items/?page=1&page_size=25&search=&ordering=-last_updated HTTP/1.1" 200 259
+INFO 2026-12-15 13:07:59,504 basehttp 21896 14668 "GET /api/get_edit_lock_status/ HTTP/1.1" 200 19
+INFO 2026-12-15 13:07:59,509 basehttp 21896 19052 "GET /api/shop_items/?page=1&page_size=25&search=&ordering=-last_updated HTTP/1.1" 200 127
+INFO 2026-12-15 13:07:59,518 basehttp 21896 19052 "GET /api/transfer_items/?page=1&page_size=25&search=&ordering=-last_updated HTTP/1.1" 200 127
+INFO 2026-12-15 13:08:58,251 basehttp 21896 19052 "GET /api/get_edit_lock_status/ HTTP/1.1" 200 19
+INFO 2026-12-15 13:08:58,265 basehttp 21896 19052 "GET /api/items/?page=1&page_size=25&search=&ordering=-storage_type HTTP/1.1" 200 259

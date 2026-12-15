@@ -103,6 +103,8 @@ def make_item(db):
         retail_price="9.99",
         quantity=10,
         is_active=True,
+        storage_type=Item.StorageType.DRY,
+        expiry_date=None,
     ):
         return Item.objects.create(
             sku=sku,
@@ -110,6 +112,8 @@ def make_item(db):
             retail_price=retail_price,
             quantity=quantity,
             is_active=is_active,
+            storage_type=storage_type,
+            expiry_date=expiry_date,
         )
 
     return _make_item

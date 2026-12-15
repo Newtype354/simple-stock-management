@@ -188,3 +188,48 @@ class TestItemDestroy:
 
     def test_unknown_sku_returns_404(self, manager_client):
         assert manager_client.delete("/api/items/NOPE/").status_code == 404
+
+
+class TestColdInventoryFilteringAndFEFO:
+    def test_filter_by_storage_type(self, shop_client, make_item):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        future = timezone.localdate() + timedelta(days=10)
+        make_item(sku="DRY-1", storage_type=Item.StorageType.DRY)
+        make_item(sku="CHILL-1", storage_type=Item.StorageType.CHILLED, expiry_date=future)
+        make_item(sku="FROZ-1", storage_type=Item.StorageType.FROZEN, expiry_date=future)
+
+        response = shop_client.get("/api/items/?storage_type=chilled")
+        assert response.status_code == 200
+        skus = [r["sku"] for r in response.json()["results"]]
+        assert skus == ["CHILL-1"]
+
+        response = shop_client.get("/api/items/?storage_type=frozen")
+        assert response.status_code == 200
+        skus = [r["sku"] for r in response.json()["results"]]
+        assert skus == ["FROZ-1"]
+
+    def test_fefo_ordering_by_expiry_date_places_nulls_last(self, shop_client, make_item):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        today = timezone.localdate()
+        make_item(sku="DRY-NO-EXP", storage_type=Item.StorageType.DRY, expiry_date=None)
+        make_item(
+            sku="LATER",
+            storage_type=Item.StorageType.FROZEN,
+            expiry_date=today + timedelta(days=30),
+        )
+        make_item(
+            sku="SOONER",
+            storage_type=Item.StorageType.CHILLED,
+            expiry_date=today + timedelta(days=5),
+        )
+
+        response = shop_client.get("/api/items/?ordering=expiry_date")
+        assert response.status_code == 200
+        skus = [r["sku"] for r in response.json()["results"]]
+        assert skus == ["SOONER", "LATER", "DRY-NO-EXP"]

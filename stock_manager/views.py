@@ -38,6 +38,8 @@ class ItemViewSet(viewsets.ModelViewSet):
         "description",
         "retail_price",
         "quantity",
+        "storage_type",
+        "expiry_date",
         "last_updated",
     }
 
@@ -48,6 +50,9 @@ class ItemViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(
                 Q(description__icontains=search_query) | Q(sku__icontains=search_query)
             )  # 🔍 Search filter
+        storage_type = self.request.query_params.get("storage_type", None)
+        if storage_type in Item.StorageType.values:
+            queryset = queryset.filter(storage_type=storage_type)
         ordering = self.request.query_params.get("ordering", None)
         reverse = bool(ordering and ordering.startswith("-"))
         field = ordering[1:] if reverse else ordering
@@ -59,6 +64,12 @@ class ItemViewSet(viewsets.ModelViewSet):
 
             if field == "quantity":
                 queryset = queryset.order_by(Cast(field, IntegerField()).desc() if reverse else Cast(field, IntegerField()))
+            elif field == "expiry_date":
+                queryset = queryset.order_by(
+                    F("expiry_date").desc(nulls_last=True)
+                    if reverse
+                    else F("expiry_date").asc(nulls_last=True)
+                )
             elif field in ["description"]:
                 queryset = queryset.order_by(Lower(field).desc() if reverse else Lower(field))
             else:
@@ -349,6 +360,16 @@ def transfer_to_shop(
         transfer_quantity = int(transfer_quantity)
         if transfer_quantity <= 0:
             raise ValueError("Transfer quantity must be greater than zero.")
+        if item.expiry_date:
+            days_left = item.days_until_expiry()
+            if days_left <= 0:
+                raise ValueError("Cannot transfer expired item.")
+            if item.is_cold_item:
+                min_days = Admin.get_min_shelf_life_days()
+                if days_left < min_days:
+                    raise ValueError(
+                        f"Cold item shelf life ({days_left} days left) is below minimum required ({min_days} days)."
+                    )
         if item.quantity < transfer_quantity:
             raise ValueError("Not enough stock to transfer")
         if not complete:
@@ -513,7 +534,8 @@ def app_config(request):
     return Response({
         "records_per_page": config.records_per_page if config else 25,
         "allow_upload_deletions": config.allow_upload_deletions if config else False,
-        # Add other config values here if needed
+        "enable_cold_inventory": config.enable_cold_inventory if config else False,
+        "min_shelf_life_days": config.min_shelf_life_days if config else 3,
     })
 
 

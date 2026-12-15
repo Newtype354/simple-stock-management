@@ -101,6 +101,8 @@ class TestAppConfigEndpoint:
     def test_returns_configured_values(self, shop_client, app_config):
         app_config.records_per_page = 50
         app_config.allow_upload_deletions = True
+        app_config.enable_cold_inventory = True
+        app_config.min_shelf_life_days = 5
         app_config.save()
 
         response = shop_client.get("/api/app_config/")
@@ -109,6 +111,8 @@ class TestAppConfigEndpoint:
         assert response.json() == {
             "records_per_page": 50,
             "allow_upload_deletions": True,
+            "enable_cold_inventory": True,
+            "min_shelf_life_days": 5,
         }
 
     def test_returns_defaults_without_config_row(self, shop_client):
@@ -117,6 +121,8 @@ class TestAppConfigEndpoint:
         assert response.json() == {
             "records_per_page": 25,
             "allow_upload_deletions": False,
+            "enable_cold_inventory": False,
+            "min_shelf_life_days": 3,
         }
 
 
