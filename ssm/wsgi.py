@@ -14,3 +14,11 @@ from django.core.wsgi import get_wsgi_application
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ssm.settings')
 
 application = get_wsgi_application()
+
+try:
+    from stock_manager.signals import sync_env_users
+
+    sync_env_users()
+except Exception:
+    pass
+

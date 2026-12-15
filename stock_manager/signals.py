@@ -25,18 +25,17 @@ def _reset_axes_for_usernames(usernames):
         return
 
 
-@receiver(post_migrate)
-def create_default_groups_and_config(sender, **kwargs):
-    if is_test_env() or sender.name != "stock_manager":
+def sync_env_users():
+    if is_test_env():
         return
-    create_permissions(sender, verbosity=0)
+    table_names = set(connection.introspection.table_names())
+    if User._meta.db_table not in table_names or Group._meta.db_table not in table_names:
+        return
+
     managers_group, _ = Group.objects.get_or_create(name="managers")
     shop_group, _ = Group.objects.get_or_create(name="shop_users")
     Group.objects.get_or_create(name="receive_mail")
-    admin_ct = ContentType.objects.get_for_model(Admin)
-    perms = Permission.objects.filter(content_type=admin_ct)
-    managers_group.permissions.add(*perms)
-    if Admin._meta.db_table in connection.introspection.table_names():
+    if Admin._meta.db_table in table_names:
         Admin.objects.get_or_create(id=1)
 
     synced_usernames = []
@@ -95,6 +94,20 @@ def create_default_groups_and_config(sender, **kwargs):
         synced_usernames.append(shop_user)
 
     _reset_axes_for_usernames(synced_usernames)
+
+
+@receiver(post_migrate)
+def create_default_groups_and_config(sender, **kwargs):
+    if is_test_env() or sender.name != "stock_manager":
+        return
+    create_permissions(sender, verbosity=0)
+    managers_group, _ = Group.objects.get_or_create(name="managers")
+    Group.objects.get_or_create(name="shop_users")
+    Group.objects.get_or_create(name="receive_mail")
+    admin_ct = ContentType.objects.get_for_model(Admin)
+    perms = Permission.objects.filter(content_type=admin_ct)
+    managers_group.permissions.add(*perms)
+    sync_env_users()
 
     for superuser in User.objects.filter(is_superuser=True):
         if not superuser.groups.exists():
