@@ -13,6 +13,18 @@ from .models import Admin
 def is_test_env():
     return os.environ.get("DJANGO_SETTINGS_MODULE", "").endswith("settings_test")
 
+
+def _reset_axes_for_usernames(usernames):
+    if not usernames:
+        return
+    try:
+        from axes.models import AccessAttempt
+
+        AccessAttempt.objects.filter(username__in=usernames).delete()
+    except Exception:
+        return
+
+
 @receiver(post_migrate)
 def create_default_groups_and_config(sender, **kwargs):
     if is_test_env() or sender.name != "stock_manager":
@@ -27,27 +39,62 @@ def create_default_groups_and_config(sender, **kwargs):
     if Admin._meta.db_table in connection.introspection.table_names():
         Admin.objects.get_or_create(id=1)
 
+    synced_usernames = []
+
     su_user = os.getenv("DJANGO_SUPERUSER_USERNAME")
     su_email = os.getenv("DJANGO_SUPERUSER_EMAIL", "admin@example.com")
     su_pass = os.getenv("DJANGO_SUPERUSER_PASSWORD")
-    if su_user and su_pass and not User.objects.filter(username=su_user).exists():
-        su = User.objects.create_superuser(
-            username=su_user,
-            email=su_email,
-            password=su_pass,
-        )
+    if su_user and su_pass:
+        su = User.objects.filter(username=su_user).first()
+        if su is None:
+            su = User.objects.create_superuser(
+                username=su_user,
+                email=su_email,
+                password=su_pass,
+            )
+        else:
+            changed = False
+            if not su.check_password(su_pass):
+                su.set_password(su_pass)
+                changed = True
+            if not su.is_superuser or not su.is_staff or not su.is_active:
+                su.is_superuser = True
+                su.is_staff = True
+                su.is_active = True
+                changed = True
+            if su_email and su.email != su_email:
+                su.email = su_email
+                changed = True
+            if changed:
+                su.save()
         su.groups.add(managers_group)
+        synced_usernames.append(su_user)
 
     shop_user = os.getenv("DEFAULT_SHOP_USERNAME")
     shop_email = os.getenv("DEFAULT_SHOP_EMAIL", "")
     shop_pass = os.getenv("DEFAULT_SHOP_PASSWORD")
-    if shop_user and shop_pass and not User.objects.filter(username=shop_user).exists():
-        u_shop = User.objects.create_user(
-            username=shop_user,
-            email=shop_email,
-            password=shop_pass,
-        )
+    if shop_user and shop_pass:
+        u_shop = User.objects.filter(username=shop_user).first()
+        if u_shop is None:
+            u_shop = User.objects.create_user(
+                username=shop_user,
+                email=shop_email,
+                password=shop_pass,
+            )
+        else:
+            changed = False
+            if not u_shop.check_password(shop_pass):
+                u_shop.set_password(shop_pass)
+                changed = True
+            if not u_shop.is_active:
+                u_shop.is_active = True
+                changed = True
+            if changed:
+                u_shop.save()
         u_shop.groups.add(shop_group)
+        synced_usernames.append(shop_user)
+
+    _reset_axes_for_usernames(synced_usernames)
 
     for superuser in User.objects.filter(is_superuser=True):
         if not superuser.groups.exists():
