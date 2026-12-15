@@ -1,10 +1,62 @@
 import re
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.utils import timezone
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.validators import UnicodeUsernameValidator
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import Admin, Item, ShopItem, TransferItem
+from .models import Item, ShopItem, TransferItem
+
+
+class ShopUserCreateSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    username = serializers.CharField(
+        max_length=150,
+        trim_whitespace=True,
+        validators=[UnicodeUsernameValidator()],
+    )
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8,
+        trim_whitespace=False,
+    )
+    groups = serializers.SerializerMethodField(read_only=True)
+
+    def get_groups(self, obj):
+        return list(obj.groups.values_list("name", flat=True))
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError(
+                "A user with that username already exists."
+            )
+        return value
+
+    def validate(self, attrs):
+        candidate = User(
+            username=attrs.get("username", ""),
+            email=attrs.get("email", ""),
+        )
+        try:
+            validate_password(attrs["password"], user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"password": list(exc.messages)}
+            ) from exc
+        return attrs
+
+    def create(self, validated_data):
+        user = User.objects.create_user(
+            username=validated_data["username"],
+            email=validated_data.get("email", ""),
+            password=validated_data["password"],
+        )
+        shop_group, _ = Group.objects.get_or_create(name="shop_users")
+        user.groups.add(shop_group)
+        return user
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -56,15 +108,6 @@ class ItemSerializer(serializers.ModelSerializer):
             Item.StorageType.FROZEN,
         )
         if is_cold:
-            if not Admin.is_cold_inventory_enabled():
-                raise serializers.ValidationError(
-                    {
-                        "storage_type": (
-                            "Cold inventory mode is currently disabled. "
-                            "Enable it in App Configuration during event seasons."
-                        )
-                    }
-                )
             if expiry_date is None:
                 raise serializers.ValidationError(
                     {"expiry_date": "Expiry date is required for chilled or frozen items."}

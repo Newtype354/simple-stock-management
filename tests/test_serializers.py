@@ -7,6 +7,7 @@ from stock_manager.models import Item, ShopItem, TransferItem
 from stock_manager.serializers import (
     ItemSerializer,
     ShopItemSerializer,
+    ShopUserCreateSerializer,
     TransferItemSerializer,
 )
 
@@ -70,28 +71,14 @@ class TestItemSerializer:
         assert serializer.is_valid(), serializer.errors
         assert serializer.validated_data["expiry_date"] is None
 
-    def test_cold_item_rejected_when_cold_inventory_disabled(self, app_config):
-        app_config.enable_cold_inventory = False
-        app_config.save()
-        future_date = (timezone.localdate() + timedelta(days=10)).isoformat()
-        serializer = ItemSerializer(
-            data=item_payload(storage_type=Item.StorageType.CHILLED, expiry_date=future_date)
-        )
-        assert not serializer.is_valid()
-        assert "storage_type" in serializer.errors
-
-    def test_cold_item_requires_expiry_date_when_enabled(self, app_config):
-        app_config.enable_cold_inventory = True
-        app_config.save()
+    def test_cold_item_requires_expiry_date(self, db):
         serializer = ItemSerializer(
             data=item_payload(storage_type=Item.StorageType.FROZEN)
         )
         assert not serializer.is_valid()
         assert "expiry_date" in serializer.errors
 
-    def test_cold_item_rejects_past_or_today_expiry_date(self, app_config):
-        app_config.enable_cold_inventory = True
-        app_config.save()
+    def test_cold_item_rejects_past_or_today_expiry_date(self, db):
         today = timezone.localdate().isoformat()
         serializer = ItemSerializer(
             data=item_payload(storage_type=Item.StorageType.CHILLED, expiry_date=today)
@@ -99,9 +86,7 @@ class TestItemSerializer:
         assert not serializer.is_valid()
         assert "expiry_date" in serializer.errors
 
-    def test_cold_item_accepted_with_future_expiry_date_when_enabled(self, app_config):
-        app_config.enable_cold_inventory = True
-        app_config.save()
+    def test_cold_item_accepted_with_future_expiry_date(self, db):
         future_date = (timezone.localdate() + timedelta(days=14)).isoformat()
         serializer = ItemSerializer(
             data=item_payload(storage_type=Item.StorageType.FROZEN, expiry_date=future_date)
@@ -150,3 +135,45 @@ class TestTransferItemSerializer:
         assert data["shop_user"]["username"] == "shop1"
         assert data["quantity"] == 4
         assert data["ordered"] is True
+
+
+class TestShopUserCreateSerializer:
+    def test_creates_user_in_shop_users_group(self, db):
+        serializer = ShopUserCreateSerializer(
+            data={
+                "username": "newshop",
+                "email": "newshop@example.com",
+                "password": "StrongShopPass!23",
+            }
+        )
+        assert serializer.is_valid(), serializer.errors
+        user = serializer.save()
+
+        assert user.username == "newshop"
+        assert user.email == "newshop@example.com"
+        assert user.check_password("StrongShopPass!23") is True
+        assert user.is_staff is False
+        assert user.is_superuser is False
+        assert list(user.groups.values_list("name", flat=True)) == ["shop_users"]
+
+        output = ShopUserCreateSerializer(user).data
+        assert "password" not in output
+        assert output["groups"] == ["shop_users"]
+
+    def test_duplicate_username_rejected_case_insensitively(self, shop_user):
+        serializer = ShopUserCreateSerializer(
+            data={
+                "username": "SHOP1",
+                "password": "StrongShopPass!23",
+            }
+        )
+        assert not serializer.is_valid()
+        assert "username" in serializer.errors
+
+    @pytest.mark.parametrize("weak_pw", ["short", "12345678", "password"])
+    def test_weak_passwords_rejected(self, db, weak_pw):
+        serializer = ShopUserCreateSerializer(
+            data={"username": "branch_east", "password": weak_pw}
+        )
+        assert not serializer.is_valid()
+        assert "password" in serializer.errors

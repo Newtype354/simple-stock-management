@@ -181,7 +181,6 @@ class TestTransferItemEndpoint:
 
         from django.utils import timezone
 
-        app_config.enable_cold_inventory = True
         app_config.min_shelf_life_days = 5
         app_config.save()
 
@@ -206,7 +205,6 @@ class TestTransferItemEndpoint:
 
         from django.utils import timezone
 
-        app_config.enable_cold_inventory = True
         app_config.min_shelf_life_days = 3
         app_config.save()
 

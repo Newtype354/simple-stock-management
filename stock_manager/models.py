@@ -16,7 +16,6 @@ class Admin(models.Model):
     allow_upload_deletions = models.BooleanField(default=False)
     allow_email_notifications = models.BooleanField(default=False)
     records_per_page = models.IntegerField(default=25, validators=[MinValueValidator(1)])
-    enable_cold_inventory = models.BooleanField(default=False)
     min_shelf_life_days = models.IntegerField(default=3, validators=[MinValueValidator(0)])
 
     class Meta:
@@ -50,11 +49,6 @@ class Admin(models.Model):
     def get_records_per_page():
         config = Admin.objects.first()
         return config.records_per_page if config else 25
-
-    @staticmethod
-    def is_cold_inventory_enabled():
-        config = Admin.objects.first()
-        return config.enable_cold_inventory if config else False
 
     @staticmethod
     def get_min_shelf_life_days():

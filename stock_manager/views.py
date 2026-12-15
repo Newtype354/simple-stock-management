@@ -19,7 +19,12 @@ from email_service.email import SendEmail
 
 from .models import Admin, Item, ShopItem, TransferItem
 from .pagination import CustomPagination
-from .serializers import ItemSerializer, ShopItemSerializer, TransferItemSerializer
+from .serializers import (
+    ItemSerializer,
+    ShopItemSerializer,
+    ShopUserCreateSerializer,
+    TransferItemSerializer,
+)
 from .utils import SpreadsheetTools
 
 logger = logging.getLogger(__name__)
@@ -288,6 +293,7 @@ def get_user(request):
             "id": user.id,
             "username": user.username,
             "email": user.email,
+            "is_superuser": user.is_superuser,
             "groups": list(user.groups.values_list("name", flat=True)),
         }
     )
@@ -534,7 +540,6 @@ def app_config(request):
     return Response({
         "records_per_page": config.records_per_page if config else 25,
         "allow_upload_deletions": config.allow_upload_deletions if config else False,
-        "enable_cold_inventory": config.enable_cold_inventory if config else False,
         "min_shelf_life_days": config.min_shelf_life_days if config else 3,
     })
 
@@ -574,3 +579,31 @@ def import_data_excel(request):
             {"detail": "Uploads are disabled in the app configuration."}, status=400
         )
     return SpreadsheetTools(request).handle_excel_upload()
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def manage_shop_users(request):
+    if not (
+        request.user.is_superuser
+        or request.user.groups.filter(name="managers").exists()
+    ):
+        return Response(
+            {"detail": "Permission denied."}, status=status.HTTP_403_FORBIDDEN
+        )
+
+    if request.method == "GET":
+        users = User.objects.filter(groups__name="shop_users").order_by("username")
+        data = [
+            {"id": u.id, "username": u.username, "email": u.email} for u in users
+        ]
+        return Response({"results": data}, status=status.HTTP_200_OK)
+
+    serializer = ShopUserCreateSerializer(data=request.data)
+    if serializer.is_valid():
+        user = serializer.save()
+        return Response(
+            ShopUserCreateSerializer(user).data,
+            status=status.HTTP_201_CREATED,
+        )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
