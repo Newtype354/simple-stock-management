@@ -465,6 +465,52 @@
             color: #065F46 !important;
         }
 
+        /* Cold Inventory Badges & Expiry Alerts */
+        .storage-badge {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            text-transform: capitalize;
+            white-space: nowrap;
+        }
+
+        .storage-badge-dry {
+            background-color: #F1F5F9;
+            color: #475569;
+        }
+
+        .storage-badge-chilled {
+            background-color: #E0F2FE;
+            color: #0369A1;
+        }
+
+        .storage-badge-frozen {
+            background-color: #E0E7FF;
+            color: #3730A3;
+        }
+
+        .expiry-expired-badge {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 6px;
+            background-color: #FEE2E2;
+            color: #DC2626;
+            margin-left: 6px;
+        }
+
+        .row-expired td {
+            background-color: #FEF2F2 !important;
+        }
+
+        #storageTypeFilter {
+            width: auto;
+            min-width: 150px;
+        }
+
         /* Pagination */
         .pagination-controls {
             margin-top: 16px;
@@ -503,7 +549,7 @@
         /* Add Item Grid */
         #addItemSectionInner {
             display: grid;
-            grid-template-columns: 1fr 2fr 1fr 1fr auto;
+            grid-template-columns: 1fr 2fr 1fr 1fr 1.2fr 1.2fr auto;
             gap: 12px;
             align-items: center;
         }
@@ -647,6 +693,12 @@
                 <input type="text" id="searchBox1" class="form-control search-input"
                     placeholder="Search Warehouse Items..." onkeyup="search(1, this.value)">
                 <div class="toolbar-controls">
+                    <select id="storageTypeFilter" class="form-control" aria-label="Filter by storage type">
+                        <option value="">All Storage Types</option>
+                        <option value="dry">Dry (Room Temp)</option>
+                        <option value="chilled">Chilled (2°C - 8°C)</option>
+                        <option value="frozen">Frozen (&le; -18°C)</option>
+                    </select>
                     <label id="updateModeSwitch" class="update-mode-wrapper d-none">
                         <span class="update-mode-label">Maintenance Mode</span>
                         <span class="toggle-switch">
@@ -668,6 +720,8 @@
                             <th onclick="sortTable(1, 'description')">Description</th>
                             <th onclick="sortTable(1, 'retail_price')">Retail Price</th>
                             <th onclick="sortTable(1, 'quantity')">Warehouse Qnt</th>
+                            <th onclick="sortTable(1, 'storage_type')">Storage</th>
+                            <th onclick="sortTable(1, 'expiry_date')">Expiry Date (FEFO)</th>
                             <th id="whXferQnt">Transfer Qnt</th>
                             <th id="whActions">Actions</th>
                         </tr>
@@ -715,6 +769,13 @@
                 <input type="number" step="0.01" min="0.00" id="retail_price" placeholder="Retail Price"
                     class="form-control">
                 <input type="number" min="0" id="quantity" placeholder="Quantity" class="form-control">
+                <select id="storage_type" class="form-control" aria-label="Storage Type">
+                    <option value="dry">Dry (Room Temp)</option>
+                    <option value="chilled">Chilled (2°C - 8°C)</option>
+                    <option value="frozen">Frozen (&le; -18°C)</option>
+                </select>
+                <input type="date" id="expiry_date" class="form-control" aria-label="Expiry Date"
+                    title="Expiry Date (required for Chilled/Frozen)">
                 <button id="addItem" class="btn btn-primary">Add</button>
             </div>
         </section>
@@ -784,8 +845,10 @@
 
             // Global variable for records per page (default fallback)
             window.recordsPerPage = 25;
+            window.minShelfLifeDays = 3;
+            window.storageTypeFilter = '';
 
-            // Fetch app config (records_per_page) from backend
+            // Fetch app config (records_per_page, cold inventory) from backend
             const fetchAppConfig = () => {
                 return $.get('/api/app_config/', data => {
                     if (data.records_per_page) {
@@ -793,6 +856,7 @@
                     }
                     // Store allow_upload_deletions in a global variable
                     window.allowUploadDeletions = !!data.allow_upload_deletions;
+                    window.minShelfLifeDays = data.min_shelf_life_days ?? 3;
                 });
             };
 
@@ -975,6 +1039,9 @@
                     }
                     const separator = apiUrl.includes('?') ? '&' : '?';
                     apiUrl += `${separator}page=${page}&page_size=${window.recordsPerPage}&search=${encodeURIComponent(searchQuery)}`;
+                    if (tableNum === 1 && window.storageTypeFilter) {
+                        apiUrl += `&storage_type=${encodeURIComponent(window.storageTypeFilter)}`;
+                    }
                     if (sortColumn) {
                         apiUrl += `&ordering=${sortOrder === 'asc' ? '' : '-'}${sortColumn}`;
                     }
@@ -995,6 +1062,12 @@
                             let row = '';
                             if (tableNum === 1) {
                                 const safeSku = escapeHtml(item.sku);
+                                const storageType = item.storage_type || 'dry';
+                                const safeStorageType = escapeHtml(storageType);
+                                const safeExpiry = escapeHtml(item.expiry_date || '');
+                                const isExpired = !!item.is_expired;
+                                const expiredBadge = isExpired ? '<span class="expiry-expired-badge">Expired</span>' : '';
+                                const rowClass = isExpired ? 'row-expired' : '';
                                 const quantityField = (window.userGroups && window.userGroups.includes("managers"))
                                     ? `<input type="number" min="0" value="${item.quantity}" class="form-control wh_editable-field" data-sku="${safeSku}" data-field="quantity">`
                                     : item.quantity;
@@ -1004,13 +1077,25 @@
                                 const descriptionField = (window.userGroups && window.userGroups.includes("managers"))
                                     ? `<input type="text" value="${escapeHtml(item.description)}" class="form-control wh_editable-field" data-sku="${safeSku}" data-field="description">`
                                     : escapeHtml(item.description);
-                                const transferQuantityField = `<input type="number" min="0" class="form-control xferQntField wh_editable-field" ${window.editLock ? 'disabled' : ''} value="" placeholder="How many units?" data-sku="${safeSku}" data-field="xfer_qnt">`;
+                                const storageField = (window.userGroups && window.userGroups.includes("managers"))
+                                    ? `<select class="form-control wh_editable-select" data-sku="${safeSku}" data-field="storage_type">
+                                           <option value="dry" ${storageType === 'dry' ? 'selected' : ''}>Dry</option>
+                                           <option value="chilled" ${storageType === 'chilled' ? 'selected' : ''}>Chilled</option>
+                                           <option value="frozen" ${storageType === 'frozen' ? 'selected' : ''}>Frozen</option>
+                                       </select>`
+                                    : `<span class="storage-badge storage-badge-${safeStorageType}">${safeStorageType}</span>`;
+                                const expiryField = (window.userGroups && window.userGroups.includes("managers"))
+                                    ? `<div class="d-flex align-items-center"><input type="date" value="${safeExpiry}" class="form-control wh_editable-field" data-sku="${safeSku}" data-field="expiry_date">${expiredBadge}</div>`
+                                    : `${safeExpiry || '-'}${expiredBadge}`;
+                                const transferQuantityField = `<input type="number" min="0" class="form-control xferQntField wh_editable-field" ${window.editLock || isExpired ? 'disabled' : ''} value="" placeholder="${isExpired ? 'Expired' : 'How many units?'}" data-sku="${safeSku}" data-field="xfer_qnt">`;
                                 row = `
-<tr>
+<tr class="${rowClass}">
     <td>${safeSku}</td>
     <td>${descriptionField}</td>
     <td>${retailPriceField}</td>
     <td>${quantityField}</td>
+    <td>${storageField}</td>
+    <td>${expiryField}</td>
     ${window.userGroups && window.userGroups.includes("shop_users") ? `<td>${transferQuantityField}</td>` : ''}
     ${window.userGroups && window.userGroups.includes("managers") ? `<td class="actions"></td>` : ''}
 </tr>`;
@@ -1099,7 +1184,9 @@
                     sku: $('#sku').val(),
                     description: $('#description').val(),
                     retail_price: retailPrice,
-                    quantity: $('#quantity').val()
+                    quantity: $('#quantity').val(),
+                    storage_type: $('#storage_type').val() || 'dry',
+                    expiry_date: $('#expiry_date').val() || null
                 };
                 $.ajax({
                     url: '/api/items/',
@@ -1109,7 +1196,8 @@
                     data: JSON.stringify(data),
                     success: () => {
                         fetchItems(1);
-                        $('#sku, #description, #retail_price, #quantity').val('');
+                        $('#sku, #description, #retail_price, #quantity, #expiry_date').val('');
+                        $('#storage_type').val('dry');
                     },
                                         error: xhr => {
                         let msg = 'Failed to add item.';
@@ -1148,7 +1236,18 @@
                         data: JSON.stringify(data),
                         success: () => fetchItems(1),
                         error: xhr => {
-                            alert(xhr.responseJSON.detail);
+                            let msg = 'Failed to update item.';
+                            if (xhr.responseJSON) {
+                                if (xhr.responseJSON.detail) {
+                                    msg = xhr.responseJSON.detail;
+                                } else {
+                                    msg = Object.entries(xhr.responseJSON)
+                                        .map(([f, errs]) => `${f}: ${Array.isArray(errs) ? errs.join(', ') : errs}`)
+                                        .join('\n');
+                                }
+                            }
+                            alert(msg);
+                            fetchItems(1);
                         }
                     });
                 }
@@ -1463,6 +1562,18 @@
             window.checkAuthStatus = checkAuthStatus;
             window.updatePageGlobals = updatePageGlobals;
             window.search = search;
+
+            $(document).on("change", ".wh_editable-select", function () {
+                var sku = $(this).data("sku");
+                var fieldName = $(this).data("field");
+                var newValue = $(this).val();
+                updateItem(1, sku, fieldName, newValue);
+            });
+
+            $(document).on("change", "#storageTypeFilter", function () {
+                window.storageTypeFilter = $(this).val();
+                updatePageGlobals(1, 1, null, null, null);
+            });
 
             $(document).on("blur", ".wh_editable-field", function () {
                 var sku = $(this).data("sku");

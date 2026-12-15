@@ -1,6 +1,7 @@
 import re
 
 from django.contrib.auth.models import Group, User
+from django.utils import timezone
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -65,9 +66,61 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class ItemSerializer(serializers.ModelSerializer):
+    is_expired = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Item
-        fields = ["sku", "description", "retail_price", "quantity"]
+        fields = [
+            "sku",
+            "description",
+            "retail_price",
+            "quantity",
+            "storage_type",
+            "expiry_date",
+            "is_expired",
+        ]
+        extra_kwargs = {
+            "storage_type": {"required": False},
+            "expiry_date": {"required": False, "allow_null": True},
+        }
+
+    def to_internal_value(self, data):
+        if hasattr(data, "copy"):
+            data = data.copy()
+        elif isinstance(data, dict):
+            data = dict(data)
+        if isinstance(data, dict) and data.get("expiry_date") == "":
+            data["expiry_date"] = None
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        storage_type = attrs.get(
+            "storage_type",
+            self.instance.storage_type if self.instance else Item.StorageType.DRY,
+        )
+        expiry_date = attrs.get(
+            "expiry_date",
+            self.instance.expiry_date if self.instance else None,
+        )
+
+        is_cold = storage_type in (
+            Item.StorageType.CHILLED,
+            Item.StorageType.FROZEN,
+        )
+        if is_cold:
+            if expiry_date is None:
+                raise serializers.ValidationError(
+                    {"expiry_date": "Expiry date is required for chilled or frozen items."}
+                )
+            if expiry_date <= timezone.localdate() and (
+                self.instance is None
+                or "expiry_date" in attrs
+                or "storage_type" in attrs
+            ):
+                raise serializers.ValidationError(
+                    {"expiry_date": "Expiry date must be in the future for chilled or frozen items."}
+                )
+        return attrs
 
     def validate_quantity(self, value):
         if not re.match(r"^\d+$", str(value)):

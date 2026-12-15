@@ -1,8 +1,17 @@
 # Simpler Stock Management
 
+> **Authors:** newtype354, daniel3200u, Heeeevi  
+> *Forked and improved from the original project by **danbright**.*
+
 Simpler Stock Management (SSM) is a Django web application for tracking inventory at a central warehouse and its shop branches. Shop users request stock transfers; warehouse managers review and dispatch them. The application also supports spreadsheet-based stock synchronization, role-based access, and optional email notifications.
 
 This report combines the project documentation with the architecture and CI/CD overview in [Simpler Stock Management.pdf](Simpler%20Stock%20Management.pdf). The PDF also describes low-stock alerts and urgent transfer prioritization as a proposed feature; those features are not present in the current application code.
+
+## Key improvements in this fork
+
+- **Automatic group setup:** Running migrations automatically creates the three required groups (`managers`, `shop_users`, and `receive_mail`) along with the default application configuration. Users no longer need to access the Django/SSM admin backend (`/admin/`) or Django shell to create these groups manually.
+- **Automatic superuser role assignment:** Every superuser account is automatically added to the `managers` group upon creation, giving immediate access to the main manager/admin dashboard without extra setup steps.
+- **Shop user creation directly from the Admin Dashboard:** Administrators no longer need to go through the Django/SSM admin panel (`/admin/`) to create user accounts. Every shop user can now be created directly from the main **Admin / Warehouse Manager Dashboard** (and is automatically assigned to `shop_users`), so admins only need to open their dashboard and keep going.
 
 ## Application at a glance
 
@@ -71,7 +80,7 @@ Shop users enter requested quantities and submit a transfer request. Managers ca
 
 ### Authentication and access
 
-Django authentication and groups distinguish managers from shop users. The Django admin is available at `/admin/`. Login attempts are protected by django-axes. API endpoints require authentication by default and use session authentication, throttling, and custom pagination.
+Django authentication and groups distinguish managers from shop users. With our improvements, the `managers`, `shop_users`, and `receive_mail` groups are provisioned automatically, superusers are automatically grouped into `managers`, and shop user accounts can be created directly from the main Admin / Warehouse Manager Dashboard—eliminating the need to visit the separate Django/SSM admin backend (`/admin/`) for user or group setup. (The `/admin/` panel remains available for optional advanced configuration.) Login attempts are protected by django-axes. API endpoints require authentication by default and use session authentication, throttling, and custom pagination.
 
 ## Run locally
 
@@ -106,7 +115,10 @@ The checked-in `requirements.txt` is the runtime dependency list. Use Python 3.1
    python manage.py runserver
    ```
 
-4. Open <http://127.0.0.1:8000/> to use the app or <http://127.0.0.1:8000/admin/> to configure users and groups. Create the `managers`, `shop_users`, and (if using email notifications) `receive_mail` groups; assign users to the appropriate groups. In the admin, configure SSM App Configuration options such as uploads, upload deletions, email notifications, and rows per page.
+4. Open <http://127.0.0.1:8000/> and sign in with your superuser account to access the **Admin / Warehouse Manager Dashboard** right away:
+   - You **do not** need to access the Django/SSM admin panel (`/admin/`) to create the `managers`, `shop_users`, or `receive_mail` groups—they are created automatically during `migrate`, and your superuser is automatically placed in the `managers` group.
+   - You **no longer** need to create users from the `/admin/` backend—every `shop_users` account can be created directly from the main Admin / Warehouse Manager Dashboard, so the admin only needs to open their dashboard and keep going.
+   - *(Optional)* If you want to adjust advanced SSM App Configuration settings (such as spreadsheet upload deletions, email notifications, or rows per page), `/admin/` remains available at <http://127.0.0.1:8000/admin/>.
 
 The app uses SQLite by default and creates `db.sqlite3` in the repository root. To use PostgreSQL, configure `DB_ENGINE=django.db.backends.postgresql` and the `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` environment variables. Keep production credentials and secrets out of source control.
 
@@ -140,6 +152,11 @@ The test configuration uses a dedicated settings module and an isolated test dat
 ## Security and deployment notes
 
 The project includes security controls such as CSRF protection, a Content Security Policy, secure production cookie settings, login throttling, and authorization checks. The release notes describe a focused AI security review and fixes for identified issues; this is not a professional third-party audit. Deploy conservatively, keep dependencies updated, and maintain remote backups of production data.
+
+## Authors and acknowledgments
+
+- **Authors:** newtype354, daniel3200u, Heeeevi
+- **Upstream credit:** This project was forked and improved from **danbright**.
 
 ## Project documentation
 

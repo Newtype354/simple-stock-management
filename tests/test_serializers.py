@@ -1,6 +1,9 @@
-import pytest
+from datetime import timedelta
 
-from stock_manager.models import ShopItem, TransferItem
+import pytest
+from django.utils import timezone
+
+from stock_manager.models import Item, ShopItem, TransferItem
 from stock_manager.serializers import (
     ItemSerializer,
     ShopItemSerializer,
@@ -53,7 +56,43 @@ class TestItemSerializer:
 
     def test_serializes_expected_fields(self, make_item):
         data = ItemSerializer(make_item()).data
-        assert set(data.keys()) == {"sku", "description", "retail_price", "quantity"}
+        assert set(data.keys()) == {
+            "sku",
+            "description",
+            "retail_price",
+            "quantity",
+            "storage_type",
+            "expiry_date",
+            "is_expired",
+        }
+
+    def test_empty_expiry_date_coerced_to_none_for_dry_item(self, db):
+        serializer = ItemSerializer(data=item_payload(storage_type="dry", expiry_date=""))
+        assert serializer.is_valid(), serializer.errors
+        assert serializer.validated_data["expiry_date"] is None
+
+    def test_cold_item_requires_expiry_date(self, db):
+        serializer = ItemSerializer(
+            data=item_payload(storage_type=Item.StorageType.FROZEN)
+        )
+        assert not serializer.is_valid()
+        assert "expiry_date" in serializer.errors
+
+    def test_cold_item_rejects_past_or_today_expiry_date(self, db):
+        today = timezone.localdate().isoformat()
+        serializer = ItemSerializer(
+            data=item_payload(storage_type=Item.StorageType.CHILLED, expiry_date=today)
+        )
+        assert not serializer.is_valid()
+        assert "expiry_date" in serializer.errors
+
+    def test_cold_item_accepted_with_future_expiry_date(self, db):
+        future_date = (timezone.localdate() + timedelta(days=14)).isoformat()
+        serializer = ItemSerializer(
+            data=item_payload(storage_type=Item.StorageType.FROZEN, expiry_date=future_date)
+        )
+        assert serializer.is_valid(), serializer.errors
+        assert serializer.validated_data["storage_type"] == Item.StorageType.FROZEN
 
 
 class TestShopItemSerializer:

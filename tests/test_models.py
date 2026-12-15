@@ -1,8 +1,10 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.utils import timezone
 
 from stock_manager.models import Admin, Item, ShopItem, TransferItem
 
@@ -16,6 +18,7 @@ class TestAdminModel:
         assert app_config.allow_upload_deletions is False
         assert app_config.allow_email_notifications is False
         assert app_config.records_per_page == 25
+        assert app_config.min_shelf_life_days == 3
 
     def test_static_accessors_reflect_saved_values(self, app_config):
         app_config.edit_lock = True
@@ -23,6 +26,7 @@ class TestAdminModel:
         app_config.allow_upload_deletions = True
         app_config.allow_email_notifications = True
         app_config.records_per_page = 7
+        app_config.min_shelf_life_days = 5
         app_config.save()
 
         assert Admin.is_edit_locked() is True
@@ -30,6 +34,7 @@ class TestAdminModel:
         assert Admin.is_allow_upload_deletions() is True
         assert Admin.is_allow_email_notifications() is True
         assert Admin.get_records_per_page() == 7
+        assert Admin.get_min_shelf_life_days() == 5
 
     def test_str(self, app_config):
         assert str(app_config) == "Configuration Options"
@@ -41,6 +46,7 @@ class TestAdminModel:
         assert Admin.is_allow_upload_deletions() is False
         assert Admin.is_allow_email_notifications() is False
         assert Admin.get_records_per_page() == 25
+        assert Admin.get_min_shelf_life_days() == 3
 
 
 class TestItemModel:
@@ -87,6 +93,32 @@ class TestItemModel:
         inactive = make_item(sku="INACT", is_active=False)
         assert str(active) == "ACT (Active)"
         assert str(inactive) == "INACT (Inactive)"
+
+    def test_cold_inventory_properties(self, make_item):
+        today = timezone.localdate()
+        dry_item = make_item(sku="DRY-1")
+        assert dry_item.storage_type == Item.StorageType.DRY
+        assert dry_item.is_cold_item is False
+        assert dry_item.is_expired is False
+        assert dry_item.days_until_expiry() is None
+
+        chilled_item = make_item(
+            sku="CHILL-1",
+            storage_type=Item.StorageType.CHILLED,
+            expiry_date=today + timedelta(days=5),
+        )
+        assert chilled_item.is_cold_item is True
+        assert chilled_item.is_expired is False
+        assert chilled_item.days_until_expiry() == 5
+
+        expired_frozen = make_item(
+            sku="FROZ-1",
+            storage_type=Item.StorageType.FROZEN,
+            expiry_date=today - timedelta(days=1),
+        )
+        assert expired_frozen.is_cold_item is True
+        assert expired_frozen.is_expired is True
+        assert expired_frozen.days_until_expiry() == -1
 
 
 class TestShopItemModel:

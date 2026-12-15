@@ -4,6 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 # Override the __str__ method of the User model to return the username
 User.add_to_class("__str__", lambda self: self.username)
@@ -15,6 +16,7 @@ class Admin(models.Model):
     allow_upload_deletions = models.BooleanField(default=False)
     allow_email_notifications = models.BooleanField(default=False)
     records_per_page = models.IntegerField(default=25, validators=[MinValueValidator(1)])
+    min_shelf_life_days = models.IntegerField(default=3, validators=[MinValueValidator(0)])
 
     class Meta:
         verbose_name = "App Configuration"
@@ -48,17 +50,46 @@ class Admin(models.Model):
         config = Admin.objects.first()
         return config.records_per_page if config else 25
 
+    @staticmethod
+    def get_min_shelf_life_days():
+        config = Admin.objects.first()
+        return config.min_shelf_life_days if config else 3
+
     def __str__(self):
         return "Configuration Options"
 
 
 class Item(models.Model):
+    class StorageType(models.TextChoices):
+        DRY = "dry", "Dry (Room Temp)"
+        CHILLED = "chilled", "Chilled (2°C - 8°C)"
+        FROZEN = "frozen", "Frozen (<= -18°C)"
+
     sku = models.CharField(primary_key=True, unique=True, editable=True, max_length=100)
     description = models.CharField(max_length=250)
     retail_price = models.DecimalField(max_digits=10, decimal_places=2)
     quantity = models.IntegerField(validators=[MinValueValidator(0)])
+    storage_type = models.CharField(
+        max_length=16,
+        choices=StorageType.choices,
+        default=StorageType.DRY,
+    )
+    expiry_date = models.DateField(null=True, blank=True)
     last_updated = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)  # Soft-delete flag
+
+    @property
+    def is_cold_item(self):
+        return self.storage_type in (self.StorageType.CHILLED, self.StorageType.FROZEN)
+
+    @property
+    def is_expired(self):
+        return bool(self.expiry_date and self.expiry_date <= timezone.localdate())
+
+    def days_until_expiry(self):
+        if not self.expiry_date:
+            return None
+        return (self.expiry_date - timezone.localdate()).days
 
     def __str__(self):
         return f"{self.sku} ({'Active' if self.is_active else 'Inactive'})"
