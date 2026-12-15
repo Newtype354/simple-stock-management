@@ -234,6 +234,28 @@ class TestDataManagementAndAuth:
         expect(page.locator("#downloadStockData")).to_be_visible()
         expect(page.locator("#uploadStockData")).to_be_hidden()
         expect(page.locator("#uploadStockDataButton")).to_be_hidden()
+        expect(page.locator("#shopUserManagementSection")).to_be_hidden()
+
+    def test_manager_can_create_shop_user_from_dashboard(
+        self, page, live_server, login, manager, app_config
+    ):
+        from django.contrib.auth.models import User
+
+        login("manager")
+
+        expect(page.locator("#shopUserManagementSection")).to_be_visible()
+        page.fill("#shopUsername", "shop_branch_1")
+        page.fill("#shopEmail", "branch1@example.com")
+        page.fill("#shopPassword", "StrongShopPass!23")
+        page.click("#createShopUserBtn")
+
+        expect(page.locator("#shopUserFeedback")).to_contain_text("shop_branch_1")
+        expect(page.locator("#shopUserList")).to_contain_text("shop_branch_1")
+
+        created = User.objects.get(username="shop_branch_1")
+        assert created.groups.filter(name="shop_users").exists()
+        assert created.is_staff is False
+        assert created.is_superuser is False
 
     def test_user_can_logout_from_navbar(
         self, page, live_server, login, manager, app_config
